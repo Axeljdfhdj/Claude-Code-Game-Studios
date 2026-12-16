@@ -1,0 +1,21 @@
+L1	pass	evidence/play.png	moonlit pixel graveyard at 480x270 scaled whole, dark outline on every figure, steel and crimson hero, green zombies with glowing eyes, lantern the only warm light, big low moon and ground fog
+L2	pass	index.html:202	stop-and-go fights and a thrown zombie that bowls over others (index.html:396), as the genre's best brawlers do
+L3	pass	evidence/fight.png	side view following the hero with a depth strip; camera locks at each fight (index.html:649)
+F1	pass	evidence/fight.png	3-cut combo, finisher throws and chains (index.html:396), jump (index.html:551), spin slash costing health (index.html:591)
+F2	pass	index.html:649	camera locks per fight, GO arrow blinks after clearing (index.html:1144)
+F3	pass	index.html:491	each cut pulls the hero up to lane_nudge px into line with the zombie faced
+F4	pass	evidence/figures.png	shambler, runner, bloater, crawler, Gravekeeper each drawn with its own outline; each attacks its own way (index.html:331, index.html:426)
+F5	pass	index.html:521	crates and gravestones break and drop bread, meat or coins (index.html:230)
+F6	pass	evidence/fight.png	health bar, three hearts, score, enemy name and health bar; respawn on the spot (index.html:613)
+F7	pass	evidence/title.png	title shot; pause (index.html:1219), game over (index.html:1228), results (index.html:1239), mute (index.html:1257); sounds unheard in a check
+M1	pass	evidence/title.png	moon, graveyard and the controls; Enter starts
+M2	pass	index.html:1144	hero starts by the cemetery gate with GO blinking for 2.5 s
+M3	pass	evidence/fight.png	two shamblers come, one rising from a grave; the finisher throws one flat
+M4	pass	index.html:649	clearing a fight unlocks the camera and shows GO again
+M5	pass	index.html:230	a crate at x 470, just past the first fight, holds bread
+M6	pass	index.html:202	second fight: four shamblers from both sides and a runner; the hint teaches the spin slash
+M7	not_assessed	-	whether it pays off is a feel line: the person's play is the check
+C1	pass	index.html:202	second group: five zombies from both sides with a runner
+C2	pass	index.html:202	fights 3 and 4 add crawlers and bloaters whose burst leaves a poison cloud (index.html:331)
+C3	pass	index.html:426	the Gravekeeper ends the stage with an overhead slam and a charge; not reached in a check run
+C4	pass	index.html:613	three lives, respawn on the spot with respawn_invuln, game over and restart when the last is lost

@@ -1,0 +1,38 @@
+time	2026-12-16 03:31:28
+keep	lines	0	pinned	0
+briefword	2d	shown	evidence/play.png
+briefword	side-scrolling	shown	evidence/play.png
+checklist	L1	unlisted	-	Look: moonlit gothic pixel art *(provisional)*. Mood: eerie but punchy, a hero cutting through the dead. Camera and scale: side view, 480x270 native, scaled by whole numbers, no smoothing. Shapes: the hero upright and angular with a long bright blade; zombies hunched, ragged and lopsided; tombstones, iron fences and dead trees as jagged silhouettes. Values: hero and zombies brightest against a dark, narrow-range background. Palette: hero in steel-white and crimson scarf (player), zombies in sickly green with glowing yellow-green eyes (threat), ground in cool slate and moss (ground), moonlight pale blue with a white sword trail (accent); shadows cool violet, lights warm only at lanterns. Detail: on faces, the blade and the zombies' eyes; kept out of the far background. Rules: one pixel density, a dark 1-pixel outline on every figure, flat two-tone shading. Signature: a big low moon and drifting ground fog that the sword trail cuts through. Every figure drawn, no emoji, no plain circles.	
+checklist	L2	unlisted	-	References: none given; the genre's best side-scrolling brawlers (stop-and-go stages, a crowd that falls in a chain). *(guessed)*	
+checklist	L3	unlisted	-	View: 2D · Camera: side view following the hero, with a strip of depth to walk up and down; it stops at each fight until the group is beaten. *(provisional)*	
+checklist	F1	unlisted	-	Sword combat: a 3-hit slash combo whose last cut knocks zombies down and into others, a jump, and a spin slash that costs a little health	
+checklist	F2	unlisted	-	Side-scrolling stage with stop-and-go fights: the screen locks per group, then "Go" points on	
+checklist	F3	unlisted	-	Lane alignment: slashes nudge you in line with the zombie you face, so depth never makes a swing miss	
+checklist	F4	unlisted	-	5 enemy kinds, each attacking differently: shambler (slow claw), runner (lunge), bloater (bursts in poison), crawler (bites low, jump it), and the Gravekeeper boss (slam and charge)	
+checklist	F5	unlisted	-	Breakable crates and gravestones with food that heals and points	
+checklist	F6	unlisted	-	Health bar, 3 lives with respawn on the spot, score, and the enemy bar showing the hit zombie's name and health	
+checklist	F7	unlisted	-	Title, pause, game over and restart, and results screens; sound effects through Web Audio with a mute	
+checklist	M1	unlisted	-	The title shows the moon over the graveyard and the controls; Enter starts.	
+checklist	M2	unlisted	-	The hero stands at the cemetery gate; a "Go" arrow points right.	
+checklist	M3	unlisted	-	Two slow zombies shuffle out from behind tombstones: slashing teaches the combo, and the third cut knocks one into the other and both fall.	
+checklist	M4	unlisted	-	The screen unlocks and the arrow says Go again.	
+checklist	M5	unlisted	-	A crate breaks to show a loaf of bread that heals.	
+checklist	M6	unlisted	-	At the second group, five zombies come from both sides, one of them a lunging runner: the hero is surrounded for the first time, and the spin slash clears the ring.	
+checklist	M7	unlisted	-	That is the hook paying off.	
+checklist	C1	unlisted	-	The first real fight is the second group (about 40 seconds in): five zombies from both sides, including a fast runner.	
+checklist	C2	unlisted	-	Later groups add a bloated zombie that bursts in a poison cloud and a crawler that grabs from the ground.	
+checklist	C3	unlisted	-	The stage ends with the Gravekeeper, a huge zombie boss with an overhead slam and a charge.	
+checklist	C4	unlisted	-	The hero has 3 lives; losing one respawns on the spot with brief invulnerability; losing all three ends the run with a game over and restart.	
+checklist	C5	unlisted	-	*(provisional)*	
+browser	HeadlessChrome/158.0.0.0
+scene	play	0	title
+scene	play	1	play
+digits	log	10px sans-serif	tabular	0
+measure	step-time	play	0.028	1.700	330
+lane	play	stop	5.5	87
+uncaught	play	0
+text	play	canvas	178,102,236,118	30.0	16.51	inside	HERO
+text	play	canvas	1039,102,1107,118	30.0	14.22	inside	000000
+screen	play	drawn
+shot	play	prototypes/gravecutter/evidence/play.png
+responds	changed	4

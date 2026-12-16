@@ -1,0 +1,124 @@
+# The one-shot's small check (check-run/1).
+# Written by one-shot-check.sh --record: the results are /prototype's reading of
+# evidence/self-check.tsv; never edited by hand.
+kind: check-run/1
+engine: web
+browser: "HeadlessChrome/158.0.0.0"
+time: "2026-12-16 03:31:28"
+checks:
+  - id: boots
+    result: pass
+    evidence:
+      - "evidence/self-check.tsv"
+  - id: shot
+    result: pass
+    evidence:
+      - "evidence/play.png"
+  - id: outlines
+    result: pass
+    evidence:
+      - "evidence/figures.png"
+  - id: brief-words
+    result: pass
+    evidence:
+      - "evidence/brief-words.tsv"
+  - id: emoji
+    result: pass
+    evidence:
+      - "evidence/self-check.tsv"
+  - id: nearest-game
+    result: pass
+    evidence:
+      - "evidence/nearest-game.txt"
+brief_checklist:
+  - id: L1
+    result: pass
+    evidence: "evidence/play.png"
+    item: "Look: moonlit gothic pixel art *(provisional)*. Mood: eerie but punchy, a hero cutting through the dead. Camera and scale: side view, 480x270 native, scaled by whole numbers, no smoothing. Shapes: the hero upright and angular with a long bright blade; zombies hunched, ragged and lopsided; tombstones, iron fences and dead trees as jagged silhouettes. Values: hero and zombies brightest against a dark, narrow-range background. Palette: hero in steel-white and crimson scarf (player), zombies in sickly green with glowing yellow-green eyes (threat), ground in cool slate and moss (ground), moonlight pale blue with a white sword trail (accent); shadows cool violet, lights warm only at lanterns. Detail: on faces, the blade and the zombies' eyes; kept out of the far background. Rules: one pixel density, a dark 1-pixel outline on every figure, flat two-tone shading. Signature: a big low moon and drifting ground fog that the sword trail cuts through. Every figure drawn, no emoji, no plain circles."
+  - id: L2
+    result: pass
+    evidence: "index.html:202"
+    item: "References: none given; the genre's best side-scrolling brawlers (stop-and-go stages, a crowd that falls in a chain). *(guessed)*"
+  - id: L3
+    result: pass
+    evidence: "evidence/fight.png"
+    item: "View: 2D · Camera: side view following the hero, with a strip of depth to walk up and down; it stops at each fight until the group is beaten. *(provisional)*"
+  - id: F1
+    result: pass
+    evidence: "evidence/fight.png"
+    item: "Sword combat: a 3-hit slash combo whose last cut knocks zombies down and into others, a jump, and a spin slash that costs a little health"
+  - id: F2
+    result: pass
+    evidence: "index.html:649"
+    item: "Side-scrolling stage with stop-and-go fights: the screen locks per group, then \"Go\" points on"
+  - id: F3
+    result: pass
+    evidence: "index.html:491"
+    item: "Lane alignment: slashes nudge you in line with the zombie you face, so depth never makes a swing miss"
+  - id: F4
+    result: pass
+    evidence: "evidence/figures.png"
+    item: "5 enemy kinds, each attacking differently: shambler (slow claw), runner (lunge), bloater (bursts in poison), crawler (bites low, jump it), and the Gravekeeper boss (slam and charge)"
+  - id: F5
+    result: pass
+    evidence: "index.html:521"
+    item: "Breakable crates and gravestones with food that heals and points"
+  - id: F6
+    result: pass
+    evidence: "evidence/fight.png"
+    item: "Health bar, 3 lives with respawn on the spot, score, and the enemy bar showing the hit zombie's name and health"
+  - id: F7
+    result: pass
+    evidence: "evidence/title.png"
+    item: "Title, pause, game over and restart, and results screens; sound effects through Web Audio with a mute"
+  - id: M1
+    result: pass
+    evidence: "evidence/title.png"
+    item: "The title shows the moon over the graveyard and the controls; Enter starts."
+  - id: M2
+    result: pass
+    evidence: "index.html:1144"
+    item: "The hero stands at the cemetery gate; a \"Go\" arrow points right."
+  - id: M3
+    result: pass
+    evidence: "evidence/fight.png"
+    item: "Two slow zombies shuffle out from behind tombstones: slashing teaches the combo, and the third cut knocks one into the other and both fall."
+  - id: M4
+    result: pass
+    evidence: "index.html:649"
+    item: "The screen unlocks and the arrow says Go again."
+  - id: M5
+    result: pass
+    evidence: "index.html:230"
+    item: "A crate breaks to show a loaf of bread that heals."
+  - id: M6
+    result: pass
+    evidence: "index.html:202"
+    item: "At the second group, five zombies come from both sides, one of them a lunging runner: the hero is surrounded for the first time, and the spin slash clears the ring."
+  - id: M7
+    result: not_run
+    mark: not assessed
+    why: "whether it pays off is a feel line: the person's play is the check"
+    item: "That is the hook paying off."
+  - id: C1
+    result: pass
+    evidence: "index.html:202"
+    item: "The first real fight is the second group (about 40 seconds in): five zombies from both sides, including a fast runner."
+  - id: C2
+    result: pass
+    evidence: "index.html:202"
+    item: "Later groups add a bloated zombie that bursts in a poison cloud and a crawler that grabs from the ground."
+  - id: C3
+    result: pass
+    evidence: "index.html:426"
+    item: "The stage ends with the Gravekeeper, a huge zombie boss with an overhead slam and a charge."
+  - id: C4
+    result: pass
+    evidence: "index.html:613"
+    item: "The hero has 3 lives; losing one respawns on the spot with brief invulnerability; losing all three ends the run with a game over and restart *(provisional)*."
+measures:
+  - id: step-time
+    value: 1.700
+    unit: ms
+    by: browser
+    detail: "mean 0.028 ms, slowest 1.700 ms, 330 steps"
