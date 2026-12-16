@@ -5,11 +5,13 @@ make a 3d game where you fight against monsters using different types of magic e
 
 Answers: "Do the usual make sure it's smooth"
 
+After play: Make it mobile friendly with arrows and buttons
+
 **Pitch:** A battle-mage holds a ruined arena against waves of monsters with three spells that each fight differently, and fuses them into huge combo blasts that burn through mana.
 
 **Genre:** first-person spell shooter, arena waves
 
-**Controls:** WASD move, mouse look and aim, Space jump, Shift dash. Left click casts the selected spell; 1 / 2 / 3 (or scroll) pick a spell; hold one spell key and tap another to prime their fusion, then click to cast it. Esc pauses (mouse sensitivity in the pause screen). *(inferred (strong))*
+**Controls:** WASD move, mouse look and aim, Space jump, Shift dash. Left click casts the selected spell; 1 / 2 / 3 (or scroll) pick a spell; hold one spell key and tap another to prime their fusion, then click to cast it. Esc pauses (mouse sensitivity in the pause screen). *(inferred (strong))* On a phone (sideways): an arrow pad on the left moves, dragging the right side aims, and buttons cast, jump, dash, pick a spell, fuse (FUSE then a spell, or hold one spell and tap another) and pause; aim speed in the pause screen.
 
 **Question:** Is juggling three spells and choosing when a fusion is worth the mana fun while staying on the move? *(guessed)*
 
@@ -44,6 +46,7 @@ Waves 1–2 teach the spells. By wave 3, ranged wisps and a heavy brute come tog
 - [x] Three fusions at much higher mana: Fire+Lightning = Plasma Storm (lingering, zaps all inside); Fire+Frost = Shatterflame (huge cone blast with knockback); Frost+Lightning = Glacial Arc (chain beam that freezes every enemy it hits)
 - [x] Mana that regenerates slowly, plus blue mana orbs and red health orbs dropped by monsters
 - [x] 4 enemy kinds, each attacking differently: rushing ghouls, ranged wisps, charging brutes, and the Hollow Warden boss
+- [x] Phone controls: arrow pad, drag to aim, Cast / Jump / Dash / spell / Fuse / Pause buttons, HUD moved clear of the thumbs (not yet tried on a real phone)
 - [ ] Smooth feel: steady 60 fps, raw mouse look, a quick dash, hit markers and kill sound, screen-edge hit direction, each spell with its own recoil, glow and sound
 
 ## Your systems

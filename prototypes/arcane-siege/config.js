@@ -10,6 +10,8 @@ window.CONFIG = {
   // ---- Feel: view and movement ----
   mouse_sens: { value: 2.2, min: 0.4, max: 6, step: 0.1 },      // milliradians of turn per mouse pixel
   key_turn: { value: 2.6, min: 1, max: 5, step: 0.1 },          // rad/s when aiming with the arrow keys
+  touch_sens: { value: 5.5, min: 1, max: 15, step: 0.5 },      // milliradians of turn per screen pixel dragged on a phone
+  touch_assist: { value: 0.16, min: 0, max: 0.4, step: 0.01 },  // radians: on a phone, Lightning snaps to a monster this near the crosshair
   fov: { value: 80, min: 60, max: 105, step: 1 },               // degrees, vertical
   render_scale: { value: 0.55, min: 0.3, max: 1, step: 0.05 },  // 3D resolution vs the window: chunky retro pixels, and fast
   move_speed: { value: 9, min: 4, max: 16, step: 0.5 },         // m/s on foot

@@ -5,18 +5,24 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Arcane Siege</title>
+<meta name="claude:search" content="A first-person 3D spell-shooter played in the browser. You are a battle-mage holding a ruined stone arena at night against six waves of monsters and a boss, casting Fireball, Frost Shards and Lightning and fusing any two into stronger attacks that cost more mana. Chunky low-poly retro look with glowing magic in the fog; a wave-survival arena shooter.">
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
   body { font-variant-numeric: tabular-nums; user-select: none; }
   #wrap { position: relative; margin: 0 auto; }
   #wrap canvas { display: block; position: absolute; left: 0; top: 0; }
   #gl { image-rendering: pixelated; }
+  html, body, #wrap, canvas { touch-action: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  #turn { display: none; position: fixed; inset: 0; background: #070a12; color: #ffe2b0; font: bold 26px Georgia, serif;
+    align-items: center; justify-content: center; text-align: center; padding: 24px; z-index: 5; }
+  @media (orientation: portrait) and (pointer: coarse) { #turn { display: flex; } }
 </style>
 </head>
 <body>
 <div id="wrap"><canvas id="gl"></canvas><canvas id="game"></canvas></div>
+<div id="turn">Turn your phone sideways to play</div>
 <script src="vendor/three.js"></script>
 <script src="config.js"></script>
 <script>
@@ -33,6 +39,12 @@ const W = 1280, H = 720;        // logical size of the HUD
 const PIXEL = false;
 const FONT = 'Georgia, "Palatino Linotype", "Book Antiqua", serif';
 const TITLE = 'Arcane Siege';
+const TOUCH_CONTROLS = [
+  'Arrow pad (left): move  ·  Drag the right side: aim',
+  'CAST: cast  ·  JUMP  ·  DASH  ·  tap a spell to pick it',
+  'FUSE then a spell, or hold one spell and tap another: fuse',
+  'II (top right): pause',
+];
 const CONTROLS = [
   'WASD move  ·  Mouse aim  ·  Space jump  ·  Shift dash',
   'Left click cast  ·  1 / 2 / 3 or wheel pick a spell',
@@ -117,6 +129,62 @@ document.addEventListener('pointerlockchange', () => {
   if (locked) { wasLocked = true; if (scene === 'pause') { scene = 'play'; pl.castLock = 0.25; } }
   else if (wasLocked && scene === 'play') scene = 'pause';
 });
+
+// ---- Touch: an arrow pad to move, the right side to aim, buttons for the rest ----------------
+// Each button presses the same codes as the keyboard, so the game reads one set of inputs.
+let touchMode = params.get('touch') === '1' || (window.matchMedia && matchMedia('(pointer: coarse)').matches);
+const TB = { // logical HUD positions (1280x720)
+  pad: { x: 170, y: 540, r: 105 }, cast: { x: 1140, y: 582, r: 70, code: 'Mouse0' }, jump: { x: 1000, y: 652, r: 42, code: 'Space' },
+  dash: { x: 1232, y: 452, r: 38, code: 'ShiftLeft' }, fuse: { x: 900, y: 652, r: 34 }, pause: { x: 1238, y: 42, r: 28 },
+  spells: [{ x: 985, y: 530, r: 36, code: 'Digit1' }, { x: 1052, y: 452, r: 36, code: 'Digit2' }, { x: 1148, y: 414, r: 36, code: 'Digit3' }],
+  sensDown: { x: 520, y: 330, r: 30 }, sensUp: { x: 760, y: 330, r: 30 },
+};
+const tc = { mx: 0, mz: 0, fuseArm: false, ids: new Map() };
+function toHud(t) { const r = canvas.getBoundingClientRect(); return { x: (t.clientX - r.left) / r.width * W, y: (t.clientY - r.top) / r.height * H }; }
+const inB = (p, b, k = 1.15) => Math.hypot(p.x - b.x, p.y - b.y) < b.r * k;
+function padVec(p) { let dx = (p.x - TB.pad.x) / TB.pad.r, dy = (p.y - TB.pad.y) / TB.pad.r; const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; } tc.mx = dx; tc.mz = -dy; tc.kx = dx; tc.ky = dy; }
+function touchStart(t) {
+  const p = toHud(t);
+  if (scene !== 'play') {
+    if (scene === 'pause') {
+      const c = CONFIG.touch_sens;
+      if (inB(p, TB.sensDown) || inB(p, TB.sensUp)) { c.value = clamp(c.value + (inB(p, TB.sensUp) ? c.step : -c.step), c.min, c.max); return; }
+    }
+    if (scene !== 'figures') hit.add('Enter');
+    return;
+  }
+  let role = null, code = null;
+  if (inB(p, TB.pause)) { scene = 'pause'; return; }
+  TB.spells.forEach((b, i) => { if (!role && inB(p, b)) { role = 'btn'; code = b.code; } });
+  if (!role && inB(p, TB.fuse)) { tc.fuseArm = !tc.fuseArm; return; }
+  for (const k of ['cast', 'jump', 'dash']) if (!role && inB(p, TB[k], k === 'cast' ? 1.25 : 1.2)) { role = 'btn'; code = TB[k].code; }
+  if (!role && p.x < 520 && p.y > 300) { role = 'pad'; padVec(p); }
+  if (!role && p.x >= 520) role = 'look';
+  if (!role) return;
+  if (code) { down.add(code); hit.add(code); }
+  tc.ids.set(t.identifier, { role, code, x: p.x, y: p.y });
+}
+function touchMove(t) {
+  const s = tc.ids.get(t.identifier); if (!s) return;
+  const p = toHud(t);
+  if (s.role === 'pad') padVec(p);
+  else if (s.role === 'look' && scene === 'play' && !pl.dead) {
+    const k = tune.touch_sens / 1000;
+    pl.yaw -= (p.x - s.x) * k; pl.pitch = clamp(pl.pitch - (p.y - s.y) * k, -1.5, 1.5);
+  }
+  s.x = p.x; s.y = p.y;
+}
+function touchEnd(t) {
+  const s = tc.ids.get(t.identifier); if (!s) return;
+  if (s.role === 'pad') { tc.mx = tc.mz = 0; tc.kx = tc.ky = 0; }
+  if (s.code && ![...tc.ids.values()].some(o => o !== s && o.code === s.code)) down.delete(s.code);
+  tc.ids.delete(t.identifier);
+}
+function onTouch(fn) { return e => { e.preventDefault(); if (!touchMode) { touchMode = true; drawCastTex(); } startAudio(); for (const t of e.changedTouches) fn(t); }; }
+canvas.addEventListener('touchstart', onTouch(touchStart), { passive: false });
+canvas.addEventListener('touchmove', onTouch(touchMove), { passive: false });
+canvas.addEventListener('touchend', onTouch(touchEnd), { passive: false });
+canvas.addEventListener('touchcancel', onTouch(touchEnd), { passive: false });
 
 // ---- Audio: synthesised, started on first input, mute on M ----------------------------------
 let audio = null, muted = false, noiseBuf = null;
@@ -289,13 +357,15 @@ const runeTex = (() => { // the arena's floor seal: a ring of carved runes
   }
   return texFrom(c, false, false);
 })();
-const castTex = (() => {
-  const c = makeCanvas(512, 128), g = c.getContext('2d');
+const castCanvas = makeCanvas(512, 128), castTex = texFrom(castCanvas, false, false);
+function drawCastTex() {
+  const g = castCanvas.getContext('2d'); g.clearRect(0, 0, 512, 128);
   g.font = 'bold 64px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillStyle = '#fff'; g.fillText('CLICK TO CAST', 256, 64);
+  g.fillStyle = '#fff'; g.fillText(touchMode ? 'TAP CAST' : 'CLICK TO CAST', 256, 64);
   g.fillRect(40, 108, 432, 4); g.fillRect(40, 16, 432, 4);
-  return texFrom(c, false, false);
-})();
+  castTex.needsUpdate = true;
+}
+drawCastTex();
 
 // ---- Merge static parts into one mesh per material (few draw calls = steady frames) ---------
 function boxUV(w, h, d, tile) { // a box whose texture repeats every `tile` metres instead of stretching
@@ -799,7 +869,7 @@ function kill(e) {
     for (let i = 0; i < n; i++) addOrb('mana', _a);
     if (rng() < (e.kind === 'brute' ? 1 : tune.health_drop)) addOrb('hp', _a);
   } else bossDown(e);
-  if (state.tut === 0 && state.kills >= 1) { state.tut = 1; hint('Press 3 for LIGHTNING: it jumps between monsters', 7); }
+  if (state.tut === 0 && state.kills >= 1) { state.tut = 1; hint(touchMode ? 'Tap the LIGHTNING button: it jumps between monsters' : 'Press 3 for LIGHTNING: it jumps between monsters', 7); }
 }
 function explode(p, radius, dmg, colors, color) {
   for (const e of world.enemies) {
@@ -847,7 +917,8 @@ function castFrost() {
 function castBolt(glacial) {
   const o = eye(new V3()), d = aimDir(new V3()), h = handPos(new V3());
   const range = tune.bolt_range, pr = pickRay(o, d, range);
-  let first = pr ? pr.e : pickAssist(o, d, range, glacial ? tune.bolt_assist * 1.5 : tune.bolt_assist);
+  const assist = touchMode ? Math.max(tune.bolt_assist, tune.touch_assist) : tune.bolt_assist;
+  let first = pr ? pr.e : pickAssist(o, d, range, glacial ? assist * 1.5 : assist);
   const col = glacial ? SPELLS[1].color : SPELLS[2].color, core = glacial ? 0xeafcff : SPELLS[2].core, w = glacial ? 1.5 : 1;
   const chains = glacial ? tune.glacial_chains : tune.bolt_chains, jump = glacial ? tune.glacial_chain_range : tune.bolt_chain_range;
   let dmg = glacial ? tune.glacial_damage : tune.bolt_damage;
@@ -927,6 +998,8 @@ function stepCasting(dt) {
     if (!keys[k].some(pressed)) continue;
     let other = -1;
     for (let j = 0; j < 3; j++) if (j !== k && keys[j].some(held)) other = j;
+    if (other < 0 && tc.fuseArm && k !== pl.spell) other = pl.spell; // FUSE, then a spell: the held spell and that one
+    tc.fuseArm = false;
     if (other >= 0) { pl.fusion = String(Math.min(k, other)) + Math.max(k, other); }
     else { pl.spell = k; pl.fusion = null; }
   }
@@ -961,11 +1034,11 @@ function stepPlayer(dt) {
   const kx = (held('ArrowLeft') ? 1 : 0) - (held('ArrowRight') ? 1 : 0), ky = (held('ArrowUp') ? 1 : 0) - (held('ArrowDown') ? 1 : 0);
   pl.yaw += kx * tune.key_turn * dt; pl.pitch = clamp(pl.pitch + ky * tune.key_turn * 0.7 * dt, -1.5, 1.5);
   const fx = -Math.sin(pl.yaw), fz = -Math.cos(pl.yaw), rx = Math.cos(pl.yaw), rz = -Math.sin(pl.yaw);
-  const ix = (held('KeyD') ? 1 : 0) - (held('KeyA') ? 1 : 0), iz = (held('KeyW') ? 1 : 0) - (held('KeyS') ? 1 : 0);
-  let wx = fx * iz + rx * ix, wz = fz * iz + rz * ix; const wl = Math.hypot(wx, wz); if (wl > 0) { wx /= wl; wz /= wl; }
+  const ix = (held('KeyD') ? 1 : 0) - (held('KeyA') ? 1 : 0) + tc.mx, iz = (held('KeyW') ? 1 : 0) - (held('KeyS') ? 1 : 0) + tc.mz;
+  let wx = fx * iz + rx * ix, wz = fz * iz + rz * ix; const wl = Math.hypot(wx, wz); if (wl > 1) { wx /= wl; wz /= wl; } // the pad is analog: a light push walks
   pl.dashCd -= dt;
   if ((pressed('ShiftLeft') || pressed('ShiftRight')) && pl.dashCd <= 0) {
-    pl.dashX = wl > 0 ? wx : fx; pl.dashZ = wl > 0 ? wz : fz; pl.dashT = tune.dash_time; pl.dashCd = tune.dash_cooldown; pl.fovKick = 1; sfx.dash();
+    pl.dashX = wl > 0.1 ? wx / wl : fx; pl.dashZ = wl > 0.1 ? wz / wl : fz; pl.dashT = tune.dash_time; pl.dashCd = tune.dash_cooldown; pl.fovKick = 1; sfx.dash();
   }
   if (pl.dashT > 0) {
     pl.dashT -= dt; pl.vel.x = pl.dashX * tune.dash_speed; pl.vel.z = pl.dashZ * tune.dash_speed;
@@ -1289,8 +1362,8 @@ function startWave(n) {
     if (n === 1) { const g1 = Math.min(1, q.length), g2 = Math.min(3, q.length - g1); Wv.groupLeft = g1; Wv.groups = [g2, q.length - g1 - g2].filter(x => x > 0); Wv.tutorial = true; Wv.nextGate = 0; }
     else { Wv.groupLeft = 1e9; Wv.groups = []; Wv.tutorial = false; }
     banner(`Wave ${n}`, WAVE_SUB[n]); sfx.horn();
-    if (n === 2) hint('Press 2 for FROST SHARDS: hold to spray, it slows them', 7);
-    if (n === 3) hint('More fusions: hold 1 + tap 2 = SHATTERFLAME, hold 2 + tap 3 = GLACIAL ARC', 8);
+    if (n === 2) hint(touchMode ? 'Tap FROST, hold CAST to spray: it slows them' : 'Press 2 for FROST SHARDS: hold to spray, it slows them', 7);
+    if (n === 3) hint(touchMode ? 'More fusions: fire + frost = SHATTERFLAME, frost + lightning = GLACIAL ARC' : 'More fusions: hold 1 + tap 2 = SHATTERFLAME, hold 2 + tap 3 = GLACIAL ARC', 8);
   } else {
     Wv.queue = []; Wv.addT = tune.boss_add_gap; Wv.tutorial = false;
     const order = GATES.map((gg, i) => [i, Math.hypot(gg[0] * 26 - pl.pos.x, gg[1] * 26 - pl.pos.z)]).sort((a, b2) => b2[1] - a[1]);
@@ -1309,7 +1382,7 @@ function stepWaves(dt) {
     if (Wv.queue.length) {
       if (Wv.groupLeft <= 0 && alive === 0 && Wv.groups.length) {
         Wv.groupLeft = Wv.groups.shift(); Wv.nextGate = Wv.groups.length ? 1 : -1; Wv.spawnT = 1.2;
-        if (Wv.tutorial && Wv.groups.length === 0 && state.tut < 2) { state.tut = 2; hint('Hold 1, tap 3 to fuse a PLASMA STORM, then click', 9); }
+        if (Wv.tutorial && Wv.groups.length === 0 && state.tut < 2) { state.tut = 2; hint(touchMode ? 'Tap FUSE, then LIGHTNING: a PLASMA STORM. Then CAST' : 'Hold 1, tap 3 to fuse a PLASMA STORM, then click', 9); }
       }
       if (Wv.groupLeft > 0 && Wv.spawnT <= 0 && alive < tune.max_alive) {
         spawnFromGate(Wv.queue.shift()); Wv.groupLeft--; Wv.spawnT = Wv.tutorial ? 0.45 : tune.spawn_gap;
@@ -1517,6 +1590,48 @@ function iconHeart(x, y, s, c) { ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(
 function iconDrop(x, y, s, c) { ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(x, y - s); ctx.lineTo(x + s * 0.7, y + s * 0.2); ctx.lineTo(x, y + s); ctx.lineTo(x - s * 0.7, y + s * 0.2); ctx.closePath(); ctx.fill(); }
 function panel(x, y, w, h, a = 0.55) { ctx.fillStyle = `rgba(6,9,16,${a})`; ctx.fillRect(x, y, w, h); ctx.strokeStyle = 'rgba(150,170,220,0.25)'; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1); }
 function bar(x, y, w, h, f, col, back = 'rgba(10,14,24,0.8)') { ctx.fillStyle = back; ctx.fillRect(x, y, w, h); ctx.fillStyle = col; ctx.fillRect(x, y, w * clamp(f, 0, 1), h); ctx.strokeStyle = 'rgba(220,230,255,0.35)'; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1); }
+function tbtn(b, on, col, glow = 0) {
+  ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+  ctx.fillStyle = on ? 'rgba(46,56,92,0.78)' : 'rgba(10,14,24,0.55)'; ctx.fill();
+  ctx.lineWidth = on ? 4 : 2; ctx.strokeStyle = col || 'rgba(200,215,255,0.6)'; ctx.stroke();
+  if (glow) { ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 6, 0, Math.PI * 2); ctx.lineWidth = 3; ctx.strokeStyle = `rgba(255,220,160,${glow})`; ctx.stroke(); }
+}
+function chevron(x, y, s, dir, c) { // dir: angle of the arrow's point
+  ctx.save(); ctx.translate(x, y); ctx.rotate(dir); ctx.fillStyle = c; ctx.beginPath();
+  ctx.moveTo(s, 0); ctx.lineTo(-s * 0.6, -s * 0.85); ctx.lineTo(-s * 0.6, s * 0.85); ctx.closePath(); ctx.fill(); ctx.restore();
+}
+function drawTouch(tR) {
+  const held2 = c => [...tc.ids.values()].some(s => s.code === c);
+  // the arrow pad
+  const P = TB.pad, act = Math.hypot(tc.mx, tc.mz) > 0.05;
+  ctx.beginPath(); ctx.arc(P.x, P.y, P.r, 0, Math.PI * 2); ctx.fillStyle = 'rgba(10,14,24,0.45)'; ctx.fill();
+  ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(200,215,255,0.45)'; ctx.stroke();
+  [[0, -1, -Math.PI / 2], [0, 1, Math.PI / 2], [-1, 0, Math.PI], [1, 0, 0]].forEach(([dx, dy, a]) => {
+    const lit = act && (dx * (tc.kx || 0) + dy * (tc.ky || 0)) > 0.4;
+    chevron(P.x + dx * P.r * 0.66, P.y + dy * P.r * 0.66, 17, a, lit ? '#ffe2b0' : 'rgba(220,230,255,0.75)');
+  });
+  const kx = P.x + (tc.kx || 0) * P.r * 0.55, ky = P.y + (tc.ky || 0) * P.r * 0.55;
+  ctx.beginPath(); ctx.arc(kx, ky, 26, 0, Math.PI * 2); ctx.fillStyle = act ? 'rgba(255,226,176,0.35)' : 'rgba(200,215,255,0.18)'; ctx.fill();
+  // spells
+  const sel = pl.fusion ? FUSIONS[pl.fusion] : null;
+  TB.spells.forEach((b, i) => {
+    const on = sel ? (i === sel.a || i === sel.b) : i === pl.spell;
+    tbtn(b, on || held2(b.code), on ? SPELLS[i].css : null, tc.fuseArm && i !== pl.spell ? 0.5 + 0.5 * Math.sin(tR * 8) : 0);
+    ctx.globalAlpha = state.mana >= spellCost(i) ? 1 : 0.4; ICONS[i](b.x, b.y - 4, 15); ctx.globalAlpha = 1;
+    text(String(spellCost(i)), b.x, b.y + 22, 13, '#cfe6ff');
+  });
+  // cast, jump, dash, fuse, pause
+  const C = TB.cast, A = sel ? sel.a : pl.spell;
+  tbtn(C, held2('Mouse0'), sel ? '#ffe2b0' : SPELLS[A].css);
+  if (sel) { ICONS[sel.a](C.x - 18, C.y - 10, 16); ICONS[sel.b](C.x + 18, C.y - 10, 16); } else ICONS[A](C.x, C.y - 10, 22);
+  text(sel ? 'FUSE CAST' : 'CAST', C.x, C.y + 34, sel ? 14 : 17, '#f0f2fa', 'center', true);
+  tbtn(TB.jump, held2('Space')); chevron(TB.jump.x, TB.jump.y - 8, 14, -Math.PI / 2, '#e8ecf8'); text('JUMP', TB.jump.x, TB.jump.y + 18, 13, '#e8ecf8', 'center', true);
+  tbtn(TB.dash, held2('ShiftLeft'), pl.dashCd > 0 ? 'rgba(200,215,255,0.3)' : null);
+  chevron(TB.dash.x - 7, TB.dash.y - 6, 10, 0, '#e8ecf8'); chevron(TB.dash.x + 7, TB.dash.y - 6, 10, 0, '#e8ecf8'); text('DASH', TB.dash.x, TB.dash.y + 18, 13, '#e8ecf8', 'center', true);
+  tbtn(TB.fuse, tc.fuseArm, tc.fuseArm ? '#ffe2b0' : '#c4a4ff', tc.fuseArm ? 0.6 : 0);
+  text('FUSE', TB.fuse.x, TB.fuse.y, 14, tc.fuseArm ? '#ffe2b0' : '#e0d0ff', 'center', true);
+  tbtn(TB.pause, false); ctx.fillStyle = '#e8ecf8'; ctx.fillRect(TB.pause.x - 9, TB.pause.y - 10, 6, 20); ctx.fillRect(TB.pause.x + 3, TB.pause.y - 10, 6, 20);
+}
 function drawHUD() {
   const tR = renderTime();
   ctx.drawImage(vignette, 0, 0, W, H);
@@ -1546,6 +1661,8 @@ function drawHUD() {
     ctx.globalAlpha = 1;
   }
   // health and mana, bottom left
+  const oy = touchMode ? 16 - 618 : 0; // on a phone the bars sit top left, clear of the thumbs
+  ctx.save(); ctx.translate(0, oy);
   panel(16, 618, 360, 78);
   iconHeart(36, 643, 9, '#ff5060'); bar(54, 634, 260, 18, state.hp / tune.player_hp, '#d8343f');
   text(String(Math.ceil(state.hp)), 324, 643, 18, '#ffd6da', 'left', true);
@@ -1555,8 +1672,10 @@ function drawHUD() {
   const cost = sel ? sel.cost() : spellCost(pl.spell), cf = cost / tune.player_mana; // what the next cast takes
   if (cost > 0) { const x0 = 54 + 260 * clamp(mf - cf, 0, 1), x1 = 54 + 260 * clamp(mf, 0, 1); ctx.fillStyle = state.mana >= cost ? 'rgba(200,235,255,0.55)' : 'rgba(255,80,80,0.45)'; ctx.fillRect(Math.min(x0, x1), 664, Math.max(2, Math.abs(x1 - x0)), 16); }
   text(String(Math.floor(state.mana)), 324, 672, 18, '#cfe6ff', 'left', true);
-  // spell slots, bottom centre
+  ctx.restore();
+  // spell slots, bottom centre (on a phone the buttons take their place)
   const sx0 = 640 - 84;
+  if (!touchMode) {
   if (sel) { // the fusion link between the two slots
     const xa = sx0 + sel.a * 84, xb = sx0 + sel.b * 84, gr = ctx.createLinearGradient(xa, 0, xb, 0);
     gr.addColorStop(0, SPELLS[sel.a].css); gr.addColorStop(1, SPELLS[sel.b].css);
@@ -1570,6 +1689,7 @@ function drawHUD() {
     text(String(i + 1), x - 27, 630, 14, '#e8ecf8', 'left', true);
     text(String(spellCost(i)) + (i === 1 ? '/shot' : ''), x, 678, 13, '#cfe6ff', 'center');
   }
+  }
   if (sel) {
     const gr = ctx.createLinearGradient(540, 0, 740, 0); gr.addColorStop(0, SPELLS[sel.a].css); gr.addColorStop(1, SPELLS[sel.b].css);
     font(22, true); ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.85)';
@@ -1578,11 +1698,13 @@ function drawHUD() {
     font(17, true); ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.85)';
     ctx.strokeText(SPELLS[pl.spell].name, 640, 594); ctx.fillStyle = SPELLS[pl.spell].css; ctx.fillText(SPELLS[pl.spell].name, 640, 594);
   }
-  // the fusion book, bottom right
+  // the fusion book, bottom right (top right on a phone)
+  ctx.save(); if (touchMode) { ctx.translate(858 - 964 * 1.3, 82 - 618 * 1.3); ctx.scale(1.3, 1.3); } // bigger on a small screen
   panel(964, 618, 300, 78);
-  text('FUSIONS  (hold one, tap another)', 1114, 632, 13, '#aab6d6', 'center', true);
+  text(touchMode ? 'FUSIONS  (FUSE, then a spell)' : 'FUSIONS  (hold one, tap another)', 1114, 632, 13, '#aab6d6', 'center', true);
   const rows = [['1+3', 'Plasma Storm', tune.plasma_cost, '#e8a0ff'], ['1+2', 'Shatterflame', tune.shatter_cost, '#ffc080'], ['2+3', 'Glacial Arc', tune.glacial_cost, '#a8f0ff']];
   rows.forEach(([k, n, c, col], i) => { text(k, 980, 653 + i * 15, 13, '#e8ecf8', 'left', true); text(n, 1020, 653 + i * 15, 13, col, 'left'); text(String(c), 1248, 653 + i * 15, 13, '#cfe6ff', 'right'); });
+  ctx.restore();
   // wave, top centre
   const Wv = world.wave;
   if (state.wave > 0) {
@@ -1592,7 +1714,7 @@ function drawHUD() {
   const boss = world.boss;
   if (boss && state.wave === 6 && (!boss.dead || boss.deathT > 0)) {
     text('THE HOLLOW WARDEN', 640, 78, 15, '#cfffa0', 'center', true);
-    bar(390, 90, 500, 12, Math.max(0, boss.hp) / boss.max, '#8fe04a');
+    if (touchMode) bar(440, 90, 400, 12, Math.max(0, boss.hp) / boss.max, '#8fe04a'); else bar(390, 90, 500, 12, Math.max(0, boss.hp) / boss.max, '#8fe04a');
   }
   // banner and hint
   if (world.banner) {
@@ -1601,12 +1723,13 @@ function drawHUD() {
     if (b.sub) { font(19); ctx.lineWidth = 4; ctx.strokeText(b.sub, 640, 246); ctx.fillStyle = '#d6dcef'; ctx.fillText(b.sub, 640, 246); }
     ctx.globalAlpha = 1;
   }
-  const hintText = world.hint ? world.hint.text : (state.tut === 0 && state.wave >= 1 ? 'Left click to throw a FIREBALL' : null);
+  const hintText = world.hint ? world.hint.text : (state.tut === 0 && state.wave >= 1 ? (touchMode ? 'Tap CAST to throw a FIREBALL' : 'Left click to throw a FIREBALL') : null);
   if (hintText) {
     font(18, true); const w = ctx.measureText(hintText).width + 40; panel(640 - w / 2, 522, w, 34, 0.72);
     text(hintText, 640, 539, 18, '#ffe9c4', 'center', true);
   }
-  if (!locked && canvas.requestPointerLock && !CHEAP) text(lockFailed ? 'Mouse capture is blocked here: move the mouse or use the arrow keys to aim' : 'Click to aim with the mouse', 24, 28, 14, '#c8d2ec', 'left');
+  if (touchMode) drawTouch(tR);
+  else if (!locked && canvas.requestPointerLock && !CHEAP) text(lockFailed ? 'Mouse capture is blocked here: move the mouse or use the arrow keys to aim' : 'Click to aim with the mouse', 24, 28, 14, '#c8d2ec', 'left');
   if (muted) text('Muted (M)', 1256, 28, 14, '#c8d2ec', 'right');
 }
 
@@ -1635,9 +1758,9 @@ const scenes = {
       text('Hold the ruined arena. Fuse your magic. Mind your mana.', W / 2, 232, 20, '#c9d3ee');
       for (let i = 0; i < 3; i++) { const x = 500 + i * 140; ICONS[i](x, 296, 22); text(`${i + 1}  ${SPELLS[i].name}`, x, 336, 17, SPELLS[i].css, 'center', true); }
       text('Fuse any two: Plasma Storm, Shatterflame, Glacial Arc', W / 2, 372, 16, '#e0b8ff');
-      CONTROLS.forEach((c, i) => text(c, W / 2, 420 + i * 30, 17, '#d6dcef'));
+      (touchMode ? TOUCH_CONTROLS : CONTROLS).forEach((c, i) => text(c, W / 2, 420 + i * 30, 17, '#d6dcef'));
       const a = 0.65 + 0.35 * Math.sin(state.t * 3);
-      ctx.globalAlpha = a; text('Click or press Enter to start', W / 2, 568, 26, '#ffffff', 'center', true); ctx.globalAlpha = 1;
+      ctx.globalAlpha = a; text(touchMode ? 'Tap to start' : 'Click or press Enter to start', W / 2, 568, 26, '#ffffff', 'center', true); ctx.globalAlpha = 1;
       if (best > 0) text(best >= 6 ? 'You have beaten the Warden' : `Best: wave ${best}`, W / 2, 604, 15, '#aab6d6');
     },
   },
@@ -1658,9 +1781,15 @@ const scenes = {
     draw() {
       drawHUD(); overlay(0.62); panel(400, 200, 480, 300, 0.8);
       text('Paused', W / 2, 250, 48, '#ffe2b0', 'center', true);
-      text(`Mouse sensitivity: ${tune.mouse_sens.toFixed(1)}`, W / 2, 320, 22, '#e8ecf8');
-      text('Left / Right arrow to change', W / 2, 350, 15, '#aab6d6');
-      text('Click or Enter to resume  ·  R to restart  ·  M to mute', W / 2, 410, 17, '#d6dcef');
+      if (touchMode) {
+        text(`Aim speed: ${tune.touch_sens.toFixed(1)}`, W / 2, 330, 22, '#e8ecf8');
+        for (const [b, s] of [[TB.sensDown, -1], [TB.sensUp, 1]]) { tbtn(b, false); ctx.fillStyle = '#e8ecf8'; ctx.fillRect(b.x - 11, b.y - 2, 22, 4); if (s > 0) ctx.fillRect(b.x - 2, b.y - 11, 4, 22); }
+        text('Tap anywhere else to resume', W / 2, 410, 17, '#d6dcef');
+      } else {
+        text(`Mouse sensitivity: ${tune.mouse_sens.toFixed(1)}`, W / 2, 320, 22, '#e8ecf8');
+        text('Left / Right arrow to change', W / 2, 350, 15, '#aab6d6');
+        text('Click or Enter to resume  ·  R to restart  ·  M to mute', W / 2, 410, 17, '#d6dcef');
+      }
       text(muted ? 'Sound is off' : 'Sound is on', W / 2, 450, 15, '#aab6d6');
     },
   },
@@ -1671,7 +1800,7 @@ const scenes = {
       glowText(state.gained || 'You fell', W / 2, 270, 46, '#ffb0a0', '#ff2a2a');
       text(`Monsters slain: ${state.kills}   ·   Fusions cast: ${state.fusions}`, W / 2, 340, 20, '#e8ecf8');
       text('The arena starts again from wave 1', W / 2, 378, 16, '#aab6d6');
-      text('Click, R or Enter to try again', W / 2, 440, 22, '#ffffff', 'center', true);
+      text(touchMode ? 'Tap to try again' : 'Click, R or Enter to try again', W / 2, 440, 22, '#ffffff', 'center', true);
     },
   },
   results: {
@@ -1683,7 +1812,7 @@ const scenes = {
       const t = Math.floor(state.t), mm = Math.floor(t / 60), ss = String(t % 60).padStart(2, '0');
       text(`Time ${mm}:${ss}   ·   Monsters slain ${state.kills}   ·   Fusions ${state.fusions}`, W / 2, 360, 19, '#e8ecf8');
       text(`Score ${state.score + Math.max(0, Math.round(state.hp)) * 5}`, W / 2, 400, 22, '#ffd36a', 'center', true);
-      text('Click or Enter to play again', W / 2, 466, 22, '#ffffff', 'center', true);
+      text(touchMode ? 'Tap to play again' : 'Click or Enter to play again', W / 2, 466, 22, '#ffffff', 'center', true);
     },
   },
 };
