@@ -1,0 +1,73 @@
+time	2026-12-16 19:56:33
+keep	lines	0	pinned	0
+briefword	3d	shown	evidence/play.png
+briefword	first-person	shown	evidence/play.png
+checklist	L1	unlisted	-	Look: high-contrast retro like Dusk / ULTRAKILL: a ruined stone arena at night, dark blue-grey stone, cold moonlight and fog; spells are the brightest things on screen (fire orange-gold, frost ice-cyan, lightning violet-white); monsters sickly green and bone, each with its own chunky low-poly silhouette, flashing white when hit; shadows cool, spell light warm. Signature: the gauntleted hands always on screen, runes glowing in the colour of the held spell, both colours swirling when a fusion is primed. Every figure drawn, no emoji, no plain circles. *(provisional)*	
+checklist	L2	unlisted	-	References: Dusk, ULTRAKILL (chunky low-poly, speed, glow in the dark). *(provisional)*	
+checklist	L3	unlisted	-	View: 3D · Camera: first person, hands visible, no mouse smoothing *(provisional)*	
+checklist	F1	unlisted	-	Fireball: slow orb, explodes in an area, medium mana	
+checklist	F2	unlisted	-	Frost Shards: fast spray that slows monsters, small mana per shard	
+checklist	F3	unlisted	-	Lightning: instant beam that jumps between up to 4 enemies, medium mana	
+checklist	F4	unlisted	-	Three fusions at much higher mana: Fire+Lightning = Plasma Storm (lingering, zaps all inside); Fire+Frost = Shatterflame (huge cone blast with knockback); Frost+Lightning = Glacial Arc (chain beam that freezes every enemy it hits)	
+checklist	F5	unlisted	-	Mana that regenerates slowly, plus blue mana orbs and red health orbs dropped by monsters	
+checklist	F6	unlisted	-	4 enemy kinds, each attacking differently: rushing ghouls, ranged wisps, charging brutes, and the Hollow Warden boss	
+checklist	F7	unlisted	-	Smooth feel: steady 60 fps, raw mouse look, a quick dash, hit markers and kill sound, screen-edge hit direction, each spell with its own recoil, glow and sound	
+checklist	S1	unlisted	-	spells with different attack styles · in the slice	
+checklist	S2	unlisted	-	mana drain · in the slice	
+checklist	S3	unlisted	-	combining spells · in the slice	
+checklist	M1	unlisted	-	You stand in the arena as fog rolls off the walls.	
+checklist	M2	unlisted	-	A rune on the floor reads "Click to cast": you fling a Fireball at a shambling ghoul and it bursts.	
+checklist	M3	unlisted	-	Three more ghouls come; press 3 and Lightning arcs through all of them.	
+checklist	M4	unlisted	-	A hint: "Hold 1, tap 3"; your hands glow gold and violet and a Plasma Storm wipes the next pack.	
+checklist	M5	unlisted	-	The mana bar plunges, and blue orbs fly to you from the bodies.	
+checklist	C1	unlisted	-	Waves 1–2 teach the spells.	
+checklist	C2	unlisted	-	By wave 3, ranged wisps and a heavy brute come together, and you can't fuse your way out without running dry.	
+checklist	C3	unlisted	-	Health and mana orbs drop from monsters.	
+checklist	C4	unlisted	-	Dying restarts the arena from wave 1.	
+checklist	C5	unlisted	-	Wave 6 is the boss, the Hollow Warden, who needs every spell.	
+checklist	C6	unlisted	-	*(provisional)*	
+webgl	ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)
+browser	HeadlessChrome/158.0.0.0
+console	play	2477	[.WebGL-0x106c00375400]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+scene	play	0	title
+scene	play	1	play
+digits	log	bold 17px Georgia, "Palatino Linotype", "Book Antiqua", serif	tabular	0
+digits	log	17px Georgia, "Palatino Linotype", "Book Antiqua", serif	tabular	0
+digits	log	bold 18px Georgia, "Palatino Linotype", "Book Antiqua", serif	tabular	0
+digits	log	bold 14px Georgia, "Palatino Linotype", "Book Antiqua", serif	tabular	0
+digits	log	13px Georgia, "Palatino Linotype", "Book Antiqua", serif	tabular	0
+digits	log	bold 13px Georgia, "Palatino Linotype", "Book Antiqua", serif	tabular	0
+digits	log	bold 20px Georgia, "Palatino Linotype", "Book Antiqua", serif	tabular	0
+digits	log	15px Georgia, "Palatino Linotype", "Book Antiqua", serif	tabular	0
+digits	log	bold 46px Georgia, "Palatino Linotype", "Book Antiqua", serif	tabular	0
+digits	log	bold 22px Georgia, "Palatino Linotype", "Book Antiqua", serif	tabular	0
+measure	step-time	play	0.066	2.100	370
+lane	play	stop	6.2	1262
+console	play	0	[.WebGL-0x106c00375400]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+console	play	0	[.WebGL-0x106c00375400]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)
+uncaught	play	0
+text	play	canvas	325,636,351,649	24.0	15.41	inside	100
+text	play	canvas	324,665,342,678	24.0	15.92	inside	26
+text	play	canvas	530,624,536,634	21.0	17.28	inside	1
+text	play	canvas	551,672,562,682	18.0	15.95	inside	15
+text	play	canvas	613,624,620,634	21.0	17.29	inside	2
+text	play	canvas	624,671,656,682	18.0	15.95	inside	2/shot
+text	play	canvas	697,624,704,635	21.0	17.06	inside	3
+text	play	canvas	719,672,730,682	18.0	15.74	inside	13
+text	play	canvas	604,586,676,602	24.0	10.10	inside	Lightning
+text	play	canvas	1019,625,1209,638	18.0	10.07	inside	FUSIONS  (hold one, tap another)
+text	play	canvas	981,647,1001,657	18.0	17.30	inside	1+3
+text	play	canvas	1020,646,1092,657	18.0	10.60	inside	Plasma Storm
+text	play	canvas	1235,647,1248,657	18.0	15.95	inside	45
+text	play	canvas	981,662,1000,671	18.0	17.30	inside	1+2
+text	play	canvas	1020,661,1087,672	18.0	12.73	inside	Shatterflame
+text	play	canvas	1235,662,1248,672	18.0	15.95	inside	40
+text	play	canvas	980,677,1001,687	18.0	17.30	inside	2+3
+text	play	canvas	1020,676,1081,687	18.0	16.10	inside	Glacial Arc
+text	play	canvas	1235,677,1248,687	18.0	15.95	inside	40
+text	play	canvas	591,21,689,36	28.5	17.78	inside	WAVE 1 / 6
+text	play	canvas	595,47,685,59	21.0	12.01	inside	8 monsters left
+text	play	canvas	436,531,844,548	24.0	17.09	inside	Press 3 for LIGHTNING: it jumps between monsters
+screen	play	drawn
+shot	play	prototypes/arcane-siege/evidence/play.png
+responds	changed	94

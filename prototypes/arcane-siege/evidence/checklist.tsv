@@ -1,0 +1,24 @@
+L1	pass	evidence/play.png	night arena, blue-grey stone, moon, fog, green gate glow, chunky pixelated low-poly; gauntlet runes glow the held spell (lightning violet in the shot)
+L2	pass	evidence/play.png	low-res pixelated render with nearest-filtered stone textures and glowing spell colours in the dark, as Dusk/ULTRAKILL suggest
+L3	pass	evidence/play.png	first-person 3D, hands in view; raw mouse look applied on mousemove with no smoothing (index.html:104)
+F1	pass	index.html:831	Fireball: orb at fire_speed, explode() at fire_radius with falloff (index.html:804), cost 15
+F2	pass	index.html:838	Frost Shards: held spray at frost_rate, 2 mana per shard, sets slowT on hit
+F3	pass	index.html:847	Lightning: instant pick along the aim ray, chains to 3 more within bolt_chain_range, cost 13
+F4	pass	index.html:883	Plasma Storm 45 (storm with zaps and pull, index.html:1191), Shatterflame 40 cone with knockback (index.html:897), Glacial Arc 40 chain that freezes (index.html:878)
+F5	pass	index.html:987	regen after mana_regen_delay; mana and health orbs from kills (index.html:1248), magnet to the player (index.html:1258)
+F6	pass	evidence/figures.png	ghoul melee rush, wisp keeps range and shoots, brute winds up and charges, Warden volleys, ground waves and summons (index.html:1027, 1089)
+F7	not_assessed	index.html:1727	hit markers (index.html:1536), hit direction (index.html:950), dash (index.html:968), shader prewarm and pooled meshes are in the code; frame rate and feel need real hardware and play
+S1	pass	index.html:831	three spells with three attack styles: area projectile, held spray, instant chain beam
+S2	pass	index.html:939	every cast spends mana; not enough fizzles and flashes the bar; the bar previews the next cast's cost
+S3	pass	index.html:930	holding one spell key and tapping another primes the fusion; click casts it
+M1	pass	evidence/play.png	fog over the arena walls (index.html:220)
+M2	pass	index.html:390	CLICK TO CAST floor rune ahead of the start, fades after the first cast; first ghoul comes alone from the north gate (index.html:1289)
+M3	pass	evidence/play.png	after the first kill the hint says press 3 for Lightning (index.html:802); the next group is 3 ghouls (index.html:1289)
+M4	pass	index.html:1312	the third group triggers the Hold 1, tap 3 hint; both hands glow gold and violet while primed (index.html:1446)
+M5	pass	index.html:1258	a fusion spends 45 of 100 mana; mana orbs drop and fly to the mage
+C1	pass	index.html:1280	wave 1 teaches Fireball, Lightning and Plasma Storm; wave 2 adds wisps and the Frost hint; wave 3 the other two fusions (index.html:1293)
+C2	not_assessed	config.js:124	wave 3 has 9 ghouls, 4 wisps and a brute; whether it drains you dry is balance, only play can show it
+C3	pass	index.html:1248	every kill drops a mana orb, brutes 3; health orbs at health_drop, always from brutes
+C4	pass	index.html:1667	death goes to the over screen; restart calls reset() and starts again at wave 1
+C5	pass	index.html:1089	wave 6 spawns the Hollow Warden with volleys, jumpable ground waves, summons and a rage phase below 40%
+C6	pass	index.html:1280	the provisional Challenge values are the config defaults

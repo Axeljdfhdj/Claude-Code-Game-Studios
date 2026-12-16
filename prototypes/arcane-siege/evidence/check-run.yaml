@@ -1,0 +1,139 @@
+# The one-shot's small check (check-run/1).
+# Written by one-shot-check.sh --record: the results are /prototype's reading of
+# evidence/self-check.tsv; never edited by hand.
+kind: check-run/1
+engine: web
+browser: "HeadlessChrome/158.0.0.0"
+time: "2026-12-16 19:56:33"
+checks:
+  - id: boots
+    result: pass
+    evidence:
+      - "evidence/self-check.tsv"
+  - id: shot
+    result: pass
+    evidence:
+      - "evidence/play.png"
+  - id: outlines
+    result: pass
+    evidence:
+      - "evidence/figures.png"
+  - id: brief-words
+    result: pass
+    evidence:
+      - "evidence/brief-words.tsv"
+  - id: emoji
+    result: pass
+    evidence:
+      - "evidence/self-check.tsv"
+  - id: nearest-game
+    result: pass
+    evidence:
+      - "evidence/nearest-game.txt"
+brief_checklist:
+  - id: L1
+    result: pass
+    evidence: "evidence/play.png"
+    item: "Look: high-contrast retro like Dusk / ULTRAKILL: a ruined stone arena at night, dark blue-grey stone, cold moonlight and fog; spells are the brightest things on screen (fire orange-gold, frost ice-cyan, lightning violet-white); monsters sickly green and bone, each with its own chunky low-poly silhouette, flashing white when hit; shadows cool, spell light warm. Signature: the gauntleted hands always on screen, runes glowing in the colour of the held spell, both colours swirling when a fusion is primed. Every figure drawn, no emoji, no plain circles. *(provisional)*"
+  - id: L2
+    result: pass
+    evidence: "evidence/play.png"
+    item: "References: Dusk, ULTRAKILL (chunky low-poly, speed, glow in the dark). *(provisional)*"
+  - id: L3
+    result: pass
+    evidence: "evidence/play.png"
+    item: "View: 3D · Camera: first person, hands visible, no mouse smoothing *(provisional)*"
+  - id: F1
+    result: pass
+    evidence: "index.html:831"
+    item: "Fireball: slow orb, explodes in an area, medium mana"
+  - id: F2
+    result: pass
+    evidence: "index.html:838"
+    item: "Frost Shards: fast spray that slows monsters, small mana per shard"
+  - id: F3
+    result: pass
+    evidence: "index.html:847"
+    item: "Lightning: instant beam that jumps between up to 4 enemies, medium mana"
+  - id: F4
+    result: pass
+    evidence: "index.html:883"
+    item: "Three fusions at much higher mana: Fire+Lightning = Plasma Storm (lingering, zaps all inside); Fire+Frost = Shatterflame (huge cone blast with knockback); Frost+Lightning = Glacial Arc (chain beam that freezes every enemy it hits)"
+  - id: F5
+    result: pass
+    evidence: "index.html:987"
+    item: "Mana that regenerates slowly, plus blue mana orbs and red health orbs dropped by monsters"
+  - id: F6
+    result: pass
+    evidence: "evidence/figures.png"
+    item: "4 enemy kinds, each attacking differently: rushing ghouls, ranged wisps, charging brutes, and the Hollow Warden boss"
+  - id: F7
+    result: not_run
+    mark: not assessed
+    why: "hit markers (index.html:1536), hit direction (index.html:950), dash (index.html:968), shader prewarm and pooled meshes are in the code; frame rate and feel need real hardware and play"
+    evidence: "index.html:1727"
+    item: "Smooth feel: steady 60 fps, raw mouse look, a quick dash, hit markers and kill sound, screen-edge hit direction, each spell with its own recoil, glow and sound"
+  - id: S1
+    result: pass
+    evidence: "index.html:831"
+    item: "spells with different attack styles · in the slice"
+  - id: S2
+    result: pass
+    evidence: "index.html:939"
+    item: "mana drain · in the slice"
+  - id: S3
+    result: pass
+    evidence: "index.html:930"
+    item: "combining spells · in the slice"
+  - id: M1
+    result: pass
+    evidence: "evidence/play.png"
+    item: "You stand in the arena as fog rolls off the walls."
+  - id: M2
+    result: pass
+    evidence: "index.html:390"
+    item: "A rune on the floor reads \"Click to cast\": you fling a Fireball at a shambling ghoul and it bursts."
+  - id: M3
+    result: pass
+    evidence: "evidence/play.png"
+    item: "Three more ghouls come; press 3 and Lightning arcs through all of them."
+  - id: M4
+    result: pass
+    evidence: "index.html:1312"
+    item: "A hint: \"Hold 1, tap 3\"; your hands glow gold and violet and a Plasma Storm wipes the next pack."
+  - id: M5
+    result: pass
+    evidence: "index.html:1258"
+    item: "The mana bar plunges, and blue orbs fly to you from the bodies."
+  - id: C1
+    result: pass
+    evidence: "index.html:1280"
+    item: "Waves 1–2 teach the spells."
+  - id: C2
+    result: not_run
+    mark: not assessed
+    why: "wave 3 has 9 ghouls, 4 wisps and a brute; whether it drains you dry is balance, only play can show it"
+    evidence: "config.js:124"
+    item: "By wave 3, ranged wisps and a heavy brute come together, and you can't fuse your way out without running dry."
+  - id: C3
+    result: pass
+    evidence: "index.html:1248"
+    item: "Health and mana orbs drop from monsters."
+  - id: C4
+    result: pass
+    evidence: "index.html:1667"
+    item: "Dying restarts the arena from wave 1."
+  - id: C5
+    result: pass
+    evidence: "index.html:1089"
+    item: "Wave 6 is the boss, the Hollow Warden, who needs every spell."
+  - id: C6
+    result: pass
+    evidence: "index.html:1280"
+    item: "*(provisional)*"
+measures:
+  - id: step-time
+    value: 2.100
+    unit: ms
+    by: browser
+    detail: "mean 0.066 ms, slowest 2.100 ms, 370 steps"
