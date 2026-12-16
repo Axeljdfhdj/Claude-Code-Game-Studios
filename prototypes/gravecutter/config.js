@@ -11,9 +11,15 @@ window.CONFIG = {
   player_hp:        { value: 100, min: 20, max: 300, step: 5 },    // health per life
   player_lives:     { value: 3, min: 1, max: 9, step: 1 },         // lives in a run
   walk_speed:       { value: 92, min: 40, max: 200, step: 2 },     // px/s along the stage
-  depth_speed:      { value: 58, min: 20, max: 150, step: 2 },     // px/s up and down the depth strip
   jump_speed:       { value: 230, min: 100, max: 400, step: 5 },   // px/s upward at take-off
   gravity:          { value: 720, min: 300, max: 1500, step: 10 }, // px/s^2
+  // first person: the eye and how looking around feels
+  fov:              { value: 72, min: 50, max: 100, step: 1 },          // degrees, top to bottom of the view
+  eye_height:       { value: 0.92, min: 0.6, max: 1.3, step: 0.02 },    // units above the ground
+  head_bob:         { value: 0.035, min: 0, max: 0.1, step: 0.005 },    // units the eye bobs while walking
+  turn_speed:       { value: 2.6, min: 1, max: 5, step: 0.1 },          // radians/s for the turn keys
+  mouse_sens:       { value: 2.2, min: 0.5, max: 6, step: 0.1 },        // turn per mouse pixel (thousandths of a radian)
+  touch_look:       { value: 0.55, min: 0.1, max: 2, step: 0.05 },      // turn per screen pixel dragged (hundredths of a radian)
   hurt_invuln:      { value: 0.6, min: 0, max: 2, step: 0.05 },    // s of mercy after a hit
   respawn_invuln:   { value: 2.5, min: 0.5, max: 5, step: 0.1 },   // s of mercy after losing a life
 
@@ -24,7 +30,7 @@ window.CONFIG = {
   finisher_damage:  { value: 2, min: 1, max: 10, step: 1 },            // hp per heavy cut
   slash_reach:      { value: 32, min: 16, max: 60, step: 1 },          // px in front of the hero
   depth_reach:      { value: 11, min: 4, max: 24, step: 1 },           // px up or down a cut still lands
-  lane_nudge:       { value: 9, min: 0, max: 20, step: 1 },            // px a cut pulls you into line
+  aim_assist:       { value: 0.3, min: 0, max: 0.8, step: 0.05 },      // radians a cut turns you toward a zombie near your aim
   combo_window:     { value: 0.32, min: 0.1, max: 0.8, step: 0.02 },   // s after a cut to keep the combo
   knock_speed:      { value: 175, min: 60, max: 400, step: 5 },        // px/s a finisher throws a zombie
   chain_damage:     { value: 2, min: 0, max: 10, step: 1 },            // hp a thrown zombie deals to those it hits

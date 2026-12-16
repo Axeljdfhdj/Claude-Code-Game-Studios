@@ -1,3 +1,6 @@
 2d	miss: changed to 3D at your ask after play ("Make it so that it is 3d")
 3d	low-poly 3D world and figures with three.js, perspective side camera	evidence/iteration-2-run.png
-side-scrolling	the camera follows the hero right through the graveyard and stops at each fight	evidence/iteration-2-run.png
+side-scrolling	changed at your ask for first person: you walk down the graveyard path and each fight holds you between misty walls	evidence/iteration-3-fp-fight.png
+first person	the camera is the hero's eyes; mouse, keys or a drag turn the view; sword in hand	evidence/iteration-3-fp-fight.png
+smooth	frames drawn between game steps, eased walking starts and stops, eased camera bob, lean and turn	evidence/iteration-3-run.png
+animation also smooth	sword swings follow eased keyframes per cut; zombies turn smoothly to face you	evidence/iteration-3-fp-slash.png

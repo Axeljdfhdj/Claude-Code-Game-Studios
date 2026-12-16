@@ -7,12 +7,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Gravecutter</title>
-<meta name="claude:search" content="Gravecutter is a side-scrolling sword brawler in moonlit low-poly 3D. You play a lone swordsman cutting through a graveyard of shambling, running, bloated and crawling zombies with a three-hit combo, a jump and a spin slash, ending in a fight with a giant gravedigger boss. A beat-em-up played with the keyboard or on-screen phone buttons.">
+<meta name="claude:search" content="Gravecutter is a first-person sword brawler in moonlit low-poly 3D. You play a lone swordsman cutting through a graveyard of shambling, running, bloated and crawling zombies with a three-hit combo, a jump and a spin slash, ending in a fight with a giant gravedigger boss. A beat-em-up played with mouse and keyboard, or on a phone with a thumb stick, drag-to-look and on-screen buttons.">
 <style>
   html, body { margin: 0; height: 100%; background: #07060f; overflow: hidden; }
   body { font-variant-numeric: tabular-nums; }
   #wrap { position: relative; margin: 0 auto; }
-  #wrap canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+  #wrap canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
+  #game { image-rendering: pixelated; cursor: crosshair; }
   body { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   /* Phone controls: shown only on a touch screen (or ?touch=1) */
   .touch { display: none; position: fixed; z-index: 2; font: bold 15px "Courier New", monospace; color: #e8ecf4; }
@@ -65,18 +66,18 @@ const TITLE = 'GRAVECUTTER';
 // A phone or tablet gets on-screen controls; ?touch=1 shows them anywhere.
 let TOUCH = params.get('touch') === '1' || (window.matchMedia && matchMedia('(pointer: coarse)').matches);
 const TOUCH_CONTROLS = [
-  'Left stick: walk (up and down too)',
+  'Left stick: walk and step sideways',
+  'Drag the right side of the screen: look around',
   'SLASH: tap three times for a combo',
-  'JUMP: jump (slash in the air)',
-  'SPIN: spin slash (costs a little health)',
+  'JUMP, and SPIN (costs a little health)',
   'Top right button: pause',
 ];
-const KEYNAME = () => TOUCH ? { slash: 'SLASH', spin: 'SPIN', jump: 'JUMP' } : { slash: 'J', spin: 'L', jump: 'K' };
+const KEYNAME = () => TOUCH ? { slash: 'SLASH', spin: 'SPIN', jump: 'JUMP' } : { slash: 'J', spin: 'L', jump: 'Space' };
 const CONTROLS = [
-  'Arrows or WASD: walk (up and down too)',
-  'J or Z: slash (tap three times for a combo)',
-  'K, X or Space: jump (slash in the air)',
-  'L or C: spin slash (costs a little health)',
+  'W S or Up Down: walk    A D: step sideways',
+  'Mouse or Left Right: turn (click to grab the mouse)',
+  'J or click: slash (tap three times for a combo)',
+  'K or Space: jump    L or right-click: spin slash',
   'P: pause    M: mute',
 ];
 const clock = window.GAME_CLOCK || { now: () => performance.now() / 1000 }; // a check may inject one
@@ -104,6 +105,7 @@ function fit() {
   wrap.style.width = Math.round(W * s) + 'px'; wrap.style.height = Math.round(H * s) + 'px';
   wrap.style.marginTop = Math.max(0, Math.floor((innerHeight - H * s) / 2)) + 'px';
   ctx.setTransform(r, 0, 0, r, 0, 0); ctx.imageSmoothingEnabled = !PIXEL;
+  if (window.fitGL) window.fitGL(Math.round(W * s), Math.round(H * s));
 }
 addEventListener('resize', fit); fit();
 function clear(c) { ctx.fillStyle = c; ctx.fillRect(0, 0, W, H); }
@@ -147,41 +149,69 @@ addEventListener('keyup', e => down.delete(e.code));
 addEventListener('pointerdown', () => startAudio());
 
 // ---- Touch: a thumb stick and buttons that press the same keys --------------------------------
+const capture = (el, id) => { try { el.setPointerCapture(id); } catch (err) {} }; // a lost pointer must not stop the control
 function useTouch() { if (!TOUCH) TOUCH = true; document.body.classList.add('touchui'); }
 if (TOUCH) document.body.classList.add('touchui');
 addEventListener('touchstart', useTouch, { passive: true });
 for (const b of document.querySelectorAll('[data-k]')) {
   const k = b.dataset.k;
-  const on = e => { e.preventDefault(); startAudio(); b.setPointerCapture && b.setPointerCapture(e.pointerId); if (!down.has(k)) hit.add(k); down.add(k); b.classList.add('on'); };
+  const on = e => { e.preventDefault(); startAudio(); capture(b, e.pointerId); if (!down.has(k)) hit.add(k); down.add(k); b.classList.add('on'); };
   const off = e => { e.preventDefault(); down.delete(k); b.classList.remove('on'); };
   b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off);
   b.addEventListener('pointercancel', off); b.addEventListener('lostpointercapture', off);
 }
 {
   const stick = document.getElementById('stick'), knob = document.getElementById('knob');
-  const DIRS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
+  const DIRS = ['KeyA', 'KeyD', 'KeyW', 'KeyS'];
   let sid = null;
   const move = e => {
     const r = stick.getBoundingClientRect(), R0 = r.width / 2;
     let dx = (e.clientX - r.left - R0) / R0, dy = (e.clientY - r.top - R0) / R0;
     const m = Math.hypot(dx, dy); if (m > 1) { dx /= m; dy /= m; }
     knob.style.transform = `translate(${dx * R0 * 0.6}px, ${dy * R0 * 0.6}px)`;
-    const want = { ArrowLeft: dx < -0.35, ArrowRight: dx > 0.35, ArrowUp: dy < -0.4, ArrowDown: dy > 0.4 };
+    const want = { KeyA: dx < -0.4, KeyD: dx > 0.4, KeyW: dy < -0.35, KeyS: dy > 0.35 };
     for (const d of DIRS) want[d] ? down.add(d) : down.delete(d);
   };
   const end = () => { sid = null; knob.style.transform = ''; for (const d of DIRS) down.delete(d); };
-  stick.addEventListener('pointerdown', e => { e.preventDefault(); startAudio(); sid = e.pointerId; stick.setPointerCapture(sid); move(e); });
+  stick.addEventListener('pointerdown', e => { e.preventDefault(); startAudio(); sid = e.pointerId; capture(stick, sid); move(e); });
   stick.addEventListener('pointermove', e => { if (e.pointerId === sid) move(e); });
   stick.addEventListener('pointerup', end); stick.addEventListener('pointercancel', end); stick.addEventListener('lostpointercapture', end);
 }
-// A tap on the game itself starts, restarts and resumes.
-document.getElementById('game').addEventListener('pointerdown', e => {
-  if (scene === 'title' || scene === 'over' || scene === 'results') hit.add('Enter');
-  else if (scene === 'pause') hit.add('KeyP');
+// Looking around: the mouse (grabbed on a click) or a drag on the screen turns the view.
+// A turn is applied at once and to the last step's copy too, so it shows on this very frame.
+function look(dyaw, dpitch) {
+  if (scene !== 'play' || p.st === 'dead') return;
+  p.yaw += dyaw; p.oyaw = (p.oyaw ?? p.yaw) + dyaw;
+  p.pitch = Math.max(-0.6, Math.min(0.45, p.pitch + dpitch));
+}
+const gameCanvas = document.getElementById('game');
+let dragId = null, dragX = 0, dragY = 0;
+gameCanvas.addEventListener('pointerdown', e => {
+  if (scene === 'title' || scene === 'over' || scene === 'results') { hit.add('Enter'); return; }
+  if (scene === 'pause') { hit.add('KeyP'); return; }
+  if (scene !== 'play') return;
+  if (e.pointerType === 'mouse' && !TOUCH) {
+    if (document.pointerLockElement !== gameCanvas) { try { const q = gameCanvas.requestPointerLock(); if (q && q.catch) q.catch(() => {}); } catch (err) {} }
+    hit.add(e.button === 2 ? 'KeyL' : 'KeyJ');
+  } else { dragId = e.pointerId; dragX = e.clientX; dragY = e.clientY; capture(gameCanvas, dragId); }
 });
+gameCanvas.addEventListener('pointermove', e => {
+  if (e.pointerId !== dragId) return;
+  const k = tune.touch_look * 0.01;
+  look((e.clientX - dragX) * k, -(e.clientY - dragY) * k * 0.6); dragX = e.clientX; dragY = e.clientY;
+});
+const endDrag = e => { if (e.pointerId === dragId) dragId = null; };
+gameCanvas.addEventListener('pointerup', endDrag); gameCanvas.addEventListener('pointercancel', endDrag);
+gameCanvas.addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('mousemove', e => {
+  if (document.pointerLockElement !== gameCanvas) return;
+  const k = tune.mouse_sens * 0.001;
+  look(e.movementX * k, -e.movementY * k);
+});
+document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && scene === 'play') scene = 'pause'; });
 addEventListener('blur', () => down.clear());
 const K = {
-  left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'],
+  fwd: ['ArrowUp', 'KeyW'], back: ['ArrowDown', 'KeyS'], sl: ['KeyA'], sr: ['KeyD'], tl: ['ArrowLeft', 'KeyQ'], tr: ['ArrowRight', 'KeyE'],
   slash: ['KeyJ', 'KeyZ'], jump: ['KeyK', 'KeyX', 'Space'], spin: ['KeyL', 'KeyC'],
 };
 
@@ -246,7 +276,7 @@ const sfx = {
 };
 
 // ---- The stage --------------------------------------------------------------------------
-const ZMIN = 182, ZMAX = 258;   // the depth strip: where feet can stand (screen y)
+const ZMIN = 172, ZMAX = 268;   // the path's width: where feet can stand (depth px)
 const GROUND_TOP = 166;
 const EDGE = 40;                // px kept clear at each side of the stage view: the 3D camera shows about W - 2*EDGE
 const STAGE_END = 3180;         // world x of the stage's right edge
@@ -320,7 +350,7 @@ function reset() {
   nextId = 1;
   p = { x: 130, z: 220, y: 0, vx: 0, vz: 0, vy: 0, face: 1, st: 'move', t: 0, hp: tune.player_hp,
     combo: -1, comboT: 0, queued: false, hitDone: false, inv: 0, spinCd: 0, anim: 0, moving: false,
-    jumpAtk: false, jt: 0, trail: [], flash: 0 };
+    jumpAtk: false, jt: 0, trail: [], flash: 0, yaw: 0, pitch: -0.04, mvx: 0, mvz: 0, hurtT: 0, aim: 0 };
   state = { t: 0, score: 0, gained: '', lives: tune.player_lives, cam: 0, locked: false, fi: 0,
     waves: [], queue: [], enemies: [], props: PROPS.map(o => ({ ...o, hp: 2, flash: 0, shake: 0 })),
     pickups: [], parts: [], clouds: [], waveFx: [], freeze: 0, shake: 0, target: null, hits: 0, hitsT: 0,
@@ -353,7 +383,7 @@ function spawn(spec) {
 }
 function alive() { return state.enemies.filter(e => e.hp > 0 && e.st !== 'dead'); }
 function attackersNow() { return state.enemies.filter(e => e.st === 'windup' || e.st === 'attack').length; }
-function hurtEnemy(e, dmg, dir, knock) {
+function hurtEnemy(e, dmg, dir, knock, dz = 0) {
   if (e.hp <= 0 || e.st === 'dead') return false;
   const d = KINDS[e.kind];
   e.hp -= dmg; e.flash = 0.1; state.score += 10;
@@ -372,10 +402,11 @@ function hurtEnemy(e, dmg, dir, knock) {
     knock = true;
   }
   if (knock) {
-    e.st = 'air'; e.t = 0; e.vx = dir * tune.knock_speed * (e.hp > 0 ? 1 : 0.8); e.vy = 140; e.y = Math.max(e.y, 1);
-    e.thrown = true; e.bounce = 0; e.hitSet = new Set([e.id]); e.face = -dir;
+    const k = tune.knock_speed * (e.hp > 0 ? 1 : 0.8);
+    e.st = 'air'; e.t = 0; e.vx = dir * k; e.vz = dz * k; e.vy = 140; e.y = Math.max(e.y, 1);
+    e.thrown = true; e.bounce = 0; e.hitSet = new Set([e.id]); e.face = dir >= 0 ? -1 : 1;
   } else {
-    e.st = 'hurt'; e.t = 0; e.vx = dir * 45;
+    e.st = 'hurt'; e.t = 0; e.vx = dir * 45; e.vz = dz * 45;
   }
   return true;
 }
@@ -440,11 +471,11 @@ function updateEnemy(e, dt) {
       if (e.t > (e.kind === 'runner' ? 0.7 : 0.45)) { e.st = 'walk'; e.t = 0; e.cd = tune.attack_cooldown * (0.6 + rng() * 0.9); }
       break;
     case 'hurt':
-      e.x += e.vx * dt; e.vx *= Math.pow(0.02, dt);
+      e.x += e.vx * dt; e.z += (e.vz || 0) * dt; e.vx *= Math.pow(0.02, dt); e.vz = (e.vz || 0) * Math.pow(0.02, dt);
       if (e.t > 0.3) { e.st = 'walk'; e.t = 0; e.cd = Math.max(e.cd, 0.3); }
       break;
     case 'air': {
-      e.x += e.vx * dt; e.y += e.vy * dt; e.vy -= tune.gravity * dt;
+      e.x += e.vx * dt; e.z += (e.vz || 0) * dt; e.y += e.vy * dt; e.vy -= tune.gravity * dt;
       if (e.thrown && e.y < 26) { // the hook: a thrown zombie bowls over the ones it flies into
         for (const o of state.enemies) {
           if (e.hitSet.has(o.id) || o.hp <= 0 || o.st === 'dead' || o.st === 'enter') continue;
@@ -453,7 +484,7 @@ function updateEnemy(e, dt) {
             const dir = e.vx >= 0 ? 1 : -1;
             if (KINDS[o.kind].boss) { hurtEnemy(o, tune.chain_damage, dir, false); continue; }
             hurtEnemy(o, tune.chain_damage, dir, true);
-            if (o.st === 'air') { o.vx = e.vx * 0.85; o.hitSet = e.hitSet; }
+            if (o.st === 'air') { o.vx = e.vx * 0.85; o.vz = (e.vz || 0) * 0.85; o.hitSet = e.hitSet; }
             state.chainN = e.hitSet.size - 1; state.chainShow = 1.2;
             state.score += 50 * state.chainN; state.shake = Math.max(state.shake, 2); sfx.chain();
           }
@@ -461,8 +492,8 @@ function updateEnemy(e, dt) {
       }
       if (e.y <= 0) {
         e.y = 0;
-        if (e.bounce === 0) { e.bounce = 1; e.vy = 70; e.vx *= 0.4; burstParts(e.x, e.z, 0, 4, ['#3a3436', '#4a4e50'], 30, 30); }
-        else { e.st = 'down'; e.t = 0; e.vx = 0; e.thrown = false; }
+        if (e.bounce === 0) { e.bounce = 1; e.vy = 70; e.vx *= 0.4; e.vz = (e.vz || 0) * 0.4; burstParts(e.x, e.z, 0, 4, ['#3a3436', '#4a4e50'], 30, 30); }
+        else { e.st = 'down'; e.t = 0; e.vx = 0; e.vz = 0; e.thrown = false; }
       }
       break;
     }
@@ -540,34 +571,39 @@ function summon(kinds) {
 // ---- Hero -------------------------------------------------------------------------------
 function startAttack(i) {
   p.st = 'attack'; p.t = 0; p.combo = i; p.queued = false; p.hitDone = false; p.trail = [];
-  // Lane alignment: pull into line with the zombie you face, so depth never makes a cut miss.
+  // Aim assist: turn a little toward the nearest zombie in front, so a cut near it lands.
   let best = null, bd = 1e9;
   for (const e of alive()) {
-    const fx = (e.x - p.x) * p.face;
-    if (fx > -4 && fx < tune.slash_reach + 14 && Math.abs(e.z - p.z) < 20 && fx < bd) { bd = fx; best = e; }
+    const ux = (e.x - p.x) * PX, uz = (e.z - p.z) * PZ, d = Math.hypot(ux, uz);
+    const off = angleDiff(Math.atan2(uz, ux), p.yaw);
+    if (d < (tune.slash_reach + 20) * PX && Math.abs(off) < 0.9 && d < bd) { bd = d; best = off; }
   }
-  p.align = best ? Math.max(-tune.lane_nudge, Math.min(tune.lane_nudge, best.z - p.z)) : 0;
+  p.aim = best === null ? 0 : Math.max(-tune.aim_assist, Math.min(tune.aim_assist, best));
   if (i === 2) sfx.heavy(); else sfx.slash();
 }
+function angleDiff(a, b) { let d = a - b; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; }
 function attackDur(i) { return i === 2 ? tune.finisher_time : tune.slash_time; }
+// A cut lands on what is in front of you within reach, a spin on all around you. The finisher
+// throws along the way you face.
 function swordHits(reach, zr, dmg, knock, all) {
+  const fx = Math.cos(p.yaw), fz = Math.sin(p.yaw), R = reach * PX, Wd = zr * PZ + 0.35;
+  const near = (x, z, extra) => {
+    const ux = (x - p.x) * PX, uz = (z - p.z) * PZ;
+    if (all) return Math.hypot(ux, uz) < R + extra;
+    const along = ux * fx + uz * fz, side = -ux * fz + uz * fx;
+    return along > -0.2 && along < R + extra && Math.abs(side) < Wd + extra;
+  };
   let any = false;
   for (const e of state.enemies) {
     if (e.hp <= 0 || e.st === 'dead' || e.st === 'down' || e.st === 'enter' && e.t < 0.4) continue;
-    const fx = (e.x - p.x) * p.face;
-    const inFront = all ? Math.hypot(e.x - p.x, (e.z - p.z) * 2) < reach : fx > -6 && fx < reach && Math.abs(e.z - p.z) < zr;
-    if (!inFront) continue;
-    const dir = all ? (e.x >= p.x ? 1 : -1) : p.face;
-    if (hurtEnemy(e, dmg, dir, knock)) any = true;
+    if (!near(e.x, e.z, KINDS[e.kind].boss ? 0.5 : 0)) continue;
+    let dx = fx, dz = fz;
+    if (all) { const ux = (e.x - p.x) * PX, uz = (e.z - p.z) * PZ, l = Math.hypot(ux, uz) || 1; dx = ux / l; dz = uz / l; }
+    if (hurtEnemy(e, dmg, dx, knock, dz * PX / PZ)) any = true;
   }
-  for (const o of state.props) {
-    if (o.hp <= 0) continue;
-    const fx = (o.x - p.x) * p.face;
-    const inFront = all ? Math.hypot(o.x - p.x, (o.z - p.z) * 2) < reach : fx > -6 && fx < reach + 4 && Math.abs(o.z - p.z) < zr + 4;
-    if (inFront) { hitProp(o); any = true; }
-  }
+  for (const o of state.props) if (o.hp > 0 && near(o.x, o.z, 0.15)) { hitProp(o); any = true; }
   if (any) state.freeze = tune.hitstop * (knock ? 1.8 : 1);
-  if (any) (knock ? sfx.crush : sfx.hit)();
+  if (any) { (knock ? sfx.crush : sfx.hit)(); state.kick = knock ? 1 : 0.5; }
   return any;
 }
 function hitProp(o) {
@@ -582,25 +618,39 @@ function hitProp(o) {
 }
 function hurtPlayer(dmg, dir, knock) {
   if (p.inv > 0 || p.st === 'dead' || p.st === 'spin' || p.st === 'down') return;
-  p.hp -= dmg; p.flash = 0.12; state.hits = 0; state.shake = Math.max(state.shake, knock ? 4 : 2);
+  p.hp -= dmg; p.flash = 0.12; p.hurtT = 0.5; p.hurtDir = Math.atan2(0, -dir); state.hits = 0; state.shake = Math.max(state.shake, knock ? 4 : 2);
   burstParts(p.x, p.z, 18, 6, ['#c8283c', '#82182a', '#e8e8f0'], 50, 60);
   sfx.hurt();
   if (p.hp <= 0) { p.hp = 0; p.st = 'dead'; p.t = 0; p.vx = dir * 60; p.vy = 120; p.y = Math.max(p.y, 1); sfx.die(); return; }
   if (knock) { p.st = 'down'; p.t = 0; p.vx = dir * 130; p.vy = 120; p.y = Math.max(p.y, 1); p.inv = 1.5; }
   else { p.st = 'hurt'; p.t = 0; p.vx = dir * 50; p.inv = tune.hurt_invuln; }
 }
+// Walk along the way you look. Speeds ease in and out, so starting and stopping is smooth.
+function walk(ix, iz, dt, scale) {
+  const fx = Math.cos(p.yaw), fz = Math.sin(p.yaw);
+  let ax = ix * fx - iz * fz, az = ix * fz + iz * fx;              // in 3D units' directions
+  const len = Math.hypot(ax, az); if (len > 1) { ax /= len; az /= len; }
+  const sp = tune.walk_speed * scale * (ix < 0 && !iz ? 0.7 : 1);  // px/s along the stage
+  const k = 1 - Math.exp(-dt * 14);
+  p.mvx += (ax * sp - p.mvx) * k; p.mvz += (az * sp - p.mvz) * k;
+  p.x += p.mvx * dt; p.z += p.mvz * dt * PX / PZ;                  // depth px are shorter than stage px
+  p.moving = Math.hypot(p.mvx, p.mvz) > 20;
+}
 function updatePlayer(dt) {
   p.t += dt; p.anim += dt; p.inv = Math.max(0, p.inv - dt); p.spinCd -= dt; p.comboT -= dt;
   p.flash = Math.max(0, p.flash - dt);
-  const ix = (held(...K.right) ? 1 : 0) - (held(...K.left) ? 1 : 0);
-  const iz = (held(...K.down) ? 1 : 0) - (held(...K.up) ? 1 : 0);
+  const ix = (held(...K.fwd) ? 1 : 0) - (held(...K.back) ? 1 : 0); // forward and back
+  const iz = (held(...K.sr) ? 1 : 0) - (held(...K.sl) ? 1 : 0);    // step right and left
+  const it = (held(...K.tr) ? 1 : 0) - (held(...K.tl) ? 1 : 0);    // turn
+  if (p.st !== 'dead' && p.st !== 'down') p.yaw += it * tune.turn_speed * dt;
+  if (p.aim) { const s = p.aim * Math.min(1, dt * 14); p.yaw += s; p.aim -= s; } // aim assist turns you in
+  p.face = Math.cos(p.yaw) >= 0 ? 1 : -1;
+  p.hurtT = Math.max(0, p.hurtT - dt);
   p.moving = false;
   switch (p.st) {
     case 'move':
-      if (ix) p.face = ix;
-      p.x += ix * tune.walk_speed * dt; p.z += iz * tune.depth_speed * dt;
-      p.moving = ix !== 0 || iz !== 0;
-      if (tapped(...K.jump)) { p.st = 'jump'; p.t = 0; p.vy = tune.jump_speed; p.vx = ix * tune.walk_speed; p.jumpAtk = false; sfx.jump(); }
+      walk(ix, iz, dt, 1);
+      if (tapped(...K.jump)) { p.st = 'jump'; p.t = 0; p.vy = tune.jump_speed; p.jumpAtk = false; sfx.jump(); }
       else if (tapped(...K.slash)) startAttack(p.comboT > 0 && p.combo < 2 ? p.combo + 1 : 0);
       else if (tapped(...K.spin) && p.spinCd <= 0 && p.hp > tune.spin_cost) {
         p.st = 'spin'; p.t = 0; p.hitDone = false; p.hp -= tune.spin_cost; p.spinCd = tune.spin_cooldown; sfx.spin();
@@ -609,8 +659,8 @@ function updatePlayer(dt) {
     case 'attack': {
       const dur = attackDur(p.combo);
       const k = p.t / dur;
-      if (p.align) { const s = p.align * Math.min(1, dt * 18); p.z += s; p.align -= s; }
-      if (p.combo === 2 && k < 0.5) p.x += p.face * 28 * dt;
+      walk(ix, iz, dt, 0.35);
+      if (p.combo === 2 && k < 0.5) { p.x += Math.cos(p.yaw) * 28 * dt; p.z += Math.sin(p.yaw) * 28 * dt * PX / PZ; }
       if (tapped(...K.slash)) p.queued = true; // every tap during a cut is buffered
       if (!p.hitDone && k >= 0.35) {
         p.hitDone = true;
@@ -626,9 +676,8 @@ function updatePlayer(dt) {
       break;
     }
     case 'jump':
-      p.x += p.vx * dt * 0.9; p.z += iz * tune.depth_speed * 0.5 * dt;
+      walk(ix, iz, dt, 0.9);
       p.y += p.vy * dt; p.vy -= tune.gravity * dt;
-      if (ix) { p.face = ix; p.vx = ix * tune.walk_speed; }
       if (tapped(...K.slash) && !p.jumpAtk) { p.jumpAtk = true; p.jt = 0; p.hitDone = false; p.trail = []; sfx.slash(); }
       if (p.jumpAtk) {
         p.jt += dt;
@@ -673,14 +722,12 @@ function updatePlayer(dt) {
       }
       break;
   }
-  // The sword tip's trail, for the white arc.
-  const pose = heroPose(p);
-  if (pose.trail) {
-    // world px: the tip (x, h) and the hand (bx, bh), h measured up from the ground
-    p.trail.push({ x: p.x + pose.tx * p.face, h: p.y - pose.ty, bx: p.x + pose.hx * p.face, bh: p.y - pose.hy, z: p.z, life: 0.14 });
+  // Zombies are solid: you are pushed out of them.
+  for (const e of state.enemies) {
+    if (e.hp <= 0 || e.st === 'dead' || e.st === 'down' || e.st === 'air') continue;
+    const ux = (p.x - e.x) * PX, uz = (p.z - e.z) * PZ, d = Math.hypot(ux, uz), min = KINDS[e.kind].boss ? 0.75 : 0.38;
+    if (d < min && d > 0.001) { p.x += ux / d * (min - d) / PX; p.z += uz / d * (min - d) / PZ; }
   }
-  for (const t of p.trail) t.life -= dt;
-  p.trail = p.trail.filter(t => t.life > 0);
   // Bounds: the depth strip, and the screen while the camera is held.
   p.z = Math.max(ZMIN, Math.min(ZMAX, p.z));
   p.x = Math.max(state.cam + EDGE, Math.min(state.cam + W - EDGE, p.x));
@@ -788,7 +835,7 @@ function updateFog(dt, dcam) {
 // ---- 3D: the graveyard and everyone in it ---------------------------------------------------
 // The game still thinks in pixels along the stage (x), down the depth strip (z) and up (y).
 // The renderer maps them to units: PX along and up, PZ for depth, so the strip has real depth.
-// It renders at a low resolution and scales up without smoothing: chunky low-poly 3D.
+// In play you see through the hero's eyes; the title and the lineup still show him from outside.
 const PX = 1 / 30, PZ = 1 / 16, ZC = 220;
 const toX = x => x * PX, toZ = z => (z - ZC) * PZ, toY = y => y * PX;
 const C = {
@@ -798,9 +845,10 @@ const C = {
   zs: '#7aa04e', zsD: '#4f7232', eye: '#e4ff5a', shirt: '#5c4a70', shirtD: '#3e3050', rag: '#4a3a2a',
 };
 const glc = document.getElementById('gl');
-const renderer = new THREE.WebGLRenderer({ canvas: glc, antialias: false, powerPreference: 'high-performance' });
-const RW = CHEAP ? 320 : 640, RH = CHEAP ? 180 : 360;
-renderer.setPixelRatio(1); renderer.setSize(RW, RH, false);
+const renderer = new THREE.WebGLRenderer({ canvas: glc, antialias: !CHEAP, powerPreference: 'high-performance' });
+renderer.autoClear = false;
+window.fitGL = (w, h) => { renderer.setPixelRatio(CHEAP ? 0.5 : Math.min(2, devicePixelRatio || 1)); renderer.setSize(w, h, false); };
+fit();
 const world3 = new THREE.Scene();
 world3.background = new THREE.Color('#15132c');
 world3.fog = new THREE.Fog('#24224a', 16, 58);
@@ -1093,18 +1141,19 @@ function groundTex() {
 }
 function buildWorld() {
   const len = toX(STAGE_END) + 60;
-  const gt = groundTex(); gt.repeat.set(len / 8, 6);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(len, 48), new THREE.MeshLambertMaterial({ map: gt }));
-  ground.rotation.x = -Math.PI / 2; ground.position.set(len / 2 - 30, 0, -14); world3.add(ground);
+  const gt = groundTex(); gt.repeat.set(len / 8, 14);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(len, 110), new THREE.MeshLambertMaterial({ map: gt }));
+  ground.rotation.x = -Math.PI / 2; ground.position.set(len / 2 - 30, 0, 0); world3.add(ground);
   const pt = groundTex(); pt.repeat.set(len / 6, 1);
   const path = new THREE.Mesh(new THREE.PlaneGeometry(len, 2.8), new THREE.MeshLambertMaterial({ map: pt, color: '#a8b0c0' }));
   path.rotation.x = -Math.PI / 2; path.position.set(len / 2 - 30, 0.004, toZ(218)); world3.add(path);
   const stoneMat = lam('#4a5262'), stoneD = lam('#3a4150'), dark = lam('#141220'), moss = lam('#2e4632');
-  // gravestones behind the strip
-  for (let i = -4; i < STAGE_END / 52 + 4; i++) {
-    if (hash(i * 5.3) < 0.2) continue;
-    const x = toX(i * 52 + hash(i) * 26), z = toZ(166) - hash(i * 2.1) * 1.6, t = hash(i * 9.7);
-    const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = (hash(i * 4.4) - 0.5) * 0.5; g.rotation.z = (hash(i * 6.6) - 0.5) * 0.16;
+  // gravestones on both sides of the path (the far side keeps the old layout; the near side is new)
+  for (const sd of [-1, 1]) for (let i = -4; i < STAGE_END / 52 + 4; i++) {
+    const hs = n => hash(sd < 0 ? n : n + 913.7);
+    if (hs(i * 5.3) < 0.2) continue;
+    const x = toX(i * 52 + hs(i) * 26), z = sd < 0 ? toZ(166) - hs(i * 2.1) * 1.6 : toZ(274) + hs(i * 2.1) * 1.8, t = hs(i * 9.7);
+    const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = (hs(i * 4.4) - 0.5) * 0.5; g.rotation.z = (hs(i * 6.6) - 0.5) * 0.16;
     if (t < 0.45) { B(g, 0.44, 0.52, 0.14, null, 0, 0.26, 0, { mat: stoneMat }); B(g, 0.44, 0.1, 0.15, null, 0, 0.55, 0, { mat: stoneD }); }
     else if (t < 0.75) { B(g, 0.1, 0.7, 0.1, null, 0, 0.35, 0, { mat: stoneMat }); B(g, 0.4, 0.1, 0.1, null, 0, 0.52, 0, { mat: stoneMat }); }
     else { B(g, 0.6, 0.26, 0.4, null, 0, 0.13, 0, { mat: stoneD }); B(g, 0.3, 0.16, 0.3, null, 0, 0.34, 0, { mat: stoneMat }); }
@@ -1113,10 +1162,13 @@ function buildWorld() {
   }
   // the iron fence
   const n = Math.ceil(len / 0.26);
-  const posts = new THREE.InstancedMesh(boxGeo(0.05, 0.95, 0.05), dark, n), mtx = new THREE.Matrix4();
-  for (let i = 0; i < n; i++) { mtx.makeTranslation(-30 + i * 0.26, hash(i * 0.31) < 0.05 ? -2 : 0.48, -6.2); posts.setMatrixAt(i, mtx); }
-  world3.add(posts);
-  for (const y of [0.3, 0.8]) { const rail = new THREE.Mesh(boxGeo(len, 0.05, 0.05), dark); rail.position.set(len / 2 - 30, y, -6.2); world3.add(rail); }
+  const mtx = new THREE.Matrix4();
+  for (const fz of [-6.2, 6.4]) {
+    const posts = new THREE.InstancedMesh(boxGeo(0.05, 0.95, 0.05), dark, n);
+    for (let i = 0; i < n; i++) { mtx.makeTranslation(-30 + i * 0.26, hash(i * 0.31 + fz) < 0.05 ? -2 : 0.48, fz); posts.setMatrixAt(i, mtx); }
+    world3.add(posts);
+    for (const y of [0.3, 0.8]) { const rail = new THREE.Mesh(boxGeo(len, 0.05, 0.05), dark); rail.position.set(len / 2 - 30, y, fz); world3.add(rail); }
+  }
   // dead trees, chapels and crosses beyond the fence
   const treeMat = lam('#161428');
   const branch = (parent, len2, th, depth, seedN) => {
@@ -1128,9 +1180,10 @@ function buildWorld() {
     const b2 = branch(top, len2 * 0.62, th * 0.7, depth - 1, seedN * 2.3 + 2); b2.rotation.z = -0.5 - hash(seedN + 3) * 0.4; b2.rotation.y = hash(seedN + 5) * 2;
     return p2;
   };
-  for (let i = -2; i < len / 4; i++) {
-    const x = -20 + i * 4 + hash(i) * 2.5, k = hash(i * 7.7), z = -9 - hash(i * 3.1) * 10;
-    if (k < 0.45) { const t = branch(world3, 1.6 + hash(i * 2) * 1.2, 0.16, 3, i + 1); t.position.set(x, 0, z); t.rotation.y = hash(i) * 3; }
+  for (const sd of [-1, 1]) for (let i = -2; i < len / 4; i++) {
+    const ht = n => hash(sd < 0 ? n : n + 517.3);
+    const x = -20 + i * 4 + ht(i) * 2.5, k = ht(i * 7.7), z = sd * (9 + ht(i * 3.1) * 10) - (sd > 0 && k >= 0.45 && k < 0.55 ? -12 : 0);
+    if (k < 0.45) { const t = branch(world3, 1.6 + ht(i * 2) * 1.2, 0.16, 3, i + 1); t.position.set(x, 0, z); t.rotation.y = ht(i) * 3; }
     else if (k < 0.55) {
       const g = pivot(world3, x, 0, z - 6);
       B(g, 3, 3, 2.4, null, 0, 1.5, 0, { mat: treeMat, outline: false });
@@ -1141,9 +1194,13 @@ function buildWorld() {
     } else if (k < 0.68) { const g = pivot(world3, x, 0, z); B(g, 0.14, 1.4, 0.14, null, 0, 0.7, 0, { mat: treeMat, outline: false }); B(g, 0.7, 0.14, 0.14, null, 0, 1.05, 0, { mat: treeMat, outline: false }); }
   }
   const hillMat = lam('#1c1a36');
-  for (let i = -2; i < len / 16 + 2; i++) {
-    const h = new THREE.Mesh(new THREE.ConeGeometry(14 + hash(i) * 8, 6 + hash(i * 3) * 6, 6), hillMat);
-    h.position.set(-20 + i * 16, 0, -42 - hash(i * 2) * 12); h.rotation.y = hash(i * 5); world3.add(h);
+  for (const sd of [-1, 1]) for (let i = -2; i < len / 16 + 2; i++) {
+    const h = new THREE.Mesh(new THREE.ConeGeometry(14 + hash(i + sd) * 8, 6 + hash(i * 3 + sd) * 6, 6), hillMat);
+    h.position.set(-20 + i * 16 + (sd > 0 ? 8 : 0), 0, sd * (42 + hash(i * 2 + sd) * 12)); h.rotation.y = hash(i * 5); world3.add(h);
+  }
+  // hills ahead and behind close the view down the path
+  for (const ex of [-34, len - 20]) for (let j = -3; j <= 3; j++) {
+    const h = new THREE.Mesh(new THREE.ConeGeometry(12, 9 + hash(j + ex) * 5, 6), hillMat); h.position.set(ex + (ex < 0 ? -1 : 1) * hash(j) * 6, 0, j * 14); world3.add(h);
   }
   // the gate at the start and the mausoleum at the end
   const gateMat = lam('#3a3e4c');
@@ -1265,11 +1322,165 @@ function syncFx(view) {
     s.position.set(toX(view.cam + f.x + f.px), f.h, toZ(f.z + f.pz)); s.scale.set(f.r * PX * 3, f.r * PX * 1.1, 1);
   });
 }
-// view: { cam, hero, enemies, props, pickups, parts, clouds, waveFx, trail, fog, shake, camera }
+// ---- First person: the view from the hero's eyes and the sword in his hand -------------------
+// Between two game steps everything is drawn part way along (ALPHA), so motion is smooth at any
+// frame rate. The camera, the sword and turning zombies ease toward where they should be.
+const lp = (o, k) => { const a = o['o' + k]; return a === undefined ? o[k] : a + (o[k] - a) * ALPHA; };
+const damp = (a, b, rate, dt) => a + (b - a) * (1 - Math.exp(-rate * dt));
+const fpv = { eye: 0.9, bob: 0, amp: 0, roll: 0, pitchK: 0, last: 0, dt: 1 / 60, tilt: 0 };
+// The sword in hand lives in its own small scene, drawn over the world so it never clips into walls.
+const vmScene = new THREE.Scene();
+const vmCam = new THREE.PerspectiveCamera(55, 16 / 9, 0.01, 10);
+vmScene.add(new THREE.HemisphereLight('#a8b4e8', '#2a2640', 2.2));
+const vmSun = new THREE.DirectionalLight('#e0e8ff', 2.2); vmSun.position.set(-1, 2, 1.5); vmScene.add(vmSun);
+const vmWarm = new THREE.PointLight('#ffb050', 0, 3, 1); vmWarm.position.set(0.6, 0.3, 0); vmScene.add(vmWarm);
+const vm = (() => {
+  MATS = [];
+  const hand = new THREE.Group(); vmScene.add(hand);
+  const s = pivot(hand, 0, 0, 0); s.scale.setScalar(0.72);
+  B(s, 0.09, 0.08, 0.1, C.steelM, 0, -0.01, 0);                                   // gauntlet fist
+  B(s, 0.11, 0.12, 0.12, C.steelD, 0, -0.11, 0.02);                               // cuff
+  B(s, 0.13, 0.04, 0.13, C.scarf, 0, -0.17, 0.03, { outline: false });            // a wrap of the red scarf
+  B(s, 0.035, 0.2, 0.035, C.belt, 0, 0.04, 0);                                    // grip
+  B(s, 0.05, 0.05, 0.05, C.hilt, 0, -0.07, 0);                                    // pommel
+  B(s, 0.24, 0.035, 0.05, C.hilt, 0, 0.15, 0);                                    // guard
+  const blade = new THREE.Group(); s.add(blade);
+  B(blade, 0.055, 0.78, 0.014, C.blade, 0, 0.56, 0, { emissive: '#3a4a60' });
+  B(blade, 0.012, 0.74, 0.018, C.steelM, 0, 0.55, 0, { outline: false });         // the fuller
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.039, 0.1, 4), lam(C.blade, '#3a4a60')); tip.position.y = 1.0; tip.rotation.y = Math.PI / 4; tip.scale.z = 0.3; blade.add(tip);
+  return { hand, mats: MATS, cur: null, trail: [] };
+})();
+MATS = null;
+// Poses: where the hand is (x right, y up, z toward you) and how the blade is turned.
+const VP = {
+  rest:   [0.38, -0.4, -0.66, -0.6, 0.15, 0.34],
+  c0a:    [0.62, -0.06, -0.55, -0.35, 0.55, -1.25], c0b: [-0.5, -0.3, -0.6, -0.4, -0.5, 1.85],
+  c1a:    [-0.46, -0.42, -0.55, -0.3, -0.4, 2.1], c1b: [0.52, 0.0, -0.66, -0.5, 0.5, -1.05],
+  c2a:    [0.18, 0.3, -0.42, 1.0, 0.1, 0.25], c2b: [0.04, -0.5, -0.72, -1.75, 0, 0.05],
+  spinA:  [0.75, -0.15, -0.35, -0.2, 1.1, -1.5], spinB: [-0.75, -0.2, -0.4, -0.2, -1.1, 1.6],
+  hurt:   [0.44, -0.55, -0.5, 0.1, 0.2, 0.7],
+  low:    [0.4, -1.3, -0.5, 0.2, 0, 0.6],
+  air:    [0.4, -0.25, -0.6, 0.2, 0.15, 0.4],
+};
+const ease = t => 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 3);
+const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+// The pose the sword wants right now, and how fast it should get there.
+function swordTarget() {
+  if (p.st === 'down' || p.st === 'dead') return [VP.low, 8, false];
+  if (p.st === 'attack') {
+    const k = Math.min(1, p.t / attackDur(p.combo)), A = VP['c' + p.combo + 'a'], Bp = VP['c' + p.combo + 'b'];
+    if (k < 0.16) return [A, 30, false];
+    return [mix(A, Bp, ease((k - 0.16) / 0.36)), 60, k < 0.62];
+  }
+  if (p.st === 'jump' && p.jumpAtk) { const k = p.jt / 0.2; return [k < 0.2 ? VP.c2a : mix(VP.c2a, VP.c2b, ease((k - 0.2) / 0.6)), 50, k < 1]; }
+  if (p.st === 'spin') { const k = p.t / 0.42; return [k < 0.15 ? VP.spinA : mix(VP.spinA, VP.spinB, ease((k - 0.15) / 0.5)), 45, k < 0.75]; }
+  if (p.st === 'hurt') return [VP.hurt, 14, false];
+  if (p.st === 'jump') return [VP.air, 9, false];
+  return [VP.rest, 9, false];
+}
+const vmTip = new THREE.Vector3(), vmMid = new THREE.Vector3();
+const VTRAIL = 24;
+const vtGeo = new THREE.BufferGeometry();
+vtGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(VTRAIL * 2 * 3), 3));
+vtGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(VTRAIL * 2 * 3), 3));
+{ const idx = []; for (let i = 0; i < VTRAIL - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } vtGeo.setIndex(idx); }
+const vtMesh = new THREE.Mesh(vtGeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false, depthTest: false }));
+vtMesh.frustumCulled = false; vtMesh.renderOrder = 2; vmScene.add(vtMesh);
+function poseSword(dt) {
+  const [tgt, rate, cutting] = swordTarget();
+  if (!vm.cur) vm.cur = VP.rest.slice();
+  for (let i = 0; i < 6; i++) vm.cur[i] = damp(vm.cur[i], tgt[i], rate, dt);
+  // breathing when still, a figure-eight sway while walking
+  const sway = p.st === 'move' || p.st === 'jump' ? fpv.amp : 0;
+  const bx = Math.cos(fpv.bob) * 0.025 * sway, by = -Math.abs(Math.sin(fpv.bob)) * 0.03 * sway + Math.sin(state.t * 1.8) * 0.006;
+  const c = vm.cur, h = vm.hand;
+  h.position.set(c[0] + bx - fpv.tilt * 0.05, c[1] + by - fpv.land * 0.05, c[2]);
+  h.rotation.set(c[3] + fpv.pitchK * 0.4, c[4], c[5] + bx * 2);
+  flashMats(vm.mats, Math.max(0, fpv.flash) * 0.8, '#a8d8ff');
+  // the white arc: the blade's path over the last moments of a cut
+  h.updateMatrixWorld(true);
+  vmTip.set(0, 1.02, 0).applyMatrix4(h.children[0].matrixWorld); vmMid.set(0, 0.35, 0).applyMatrix4(h.children[0].matrixWorld);
+  for (const q of vm.trail) q.age += dt;
+  if (cutting) vm.trail.unshift({ a: vmTip.clone(), b: vmMid.clone(), age: 0 });
+  vm.trail = vm.trail.filter(q => q.age < 0.11).slice(0, VTRAIL);
+  const pos = vtGeo.attributes.position.array, col = vtGeo.attributes.color.array;
+  vm.trail.forEach((q, i) => {
+    pos.set([q.b.x, q.b.y, q.b.z, q.a.x, q.a.y, q.a.z], i * 6);
+    const k = (1 - q.age / 0.11) * (1 - i / VTRAIL);
+    col.set([0.15 * k, 0.3 * k, 0.5 * k, 0.9 * k, 0.95 * k, k], i * 6);
+  });
+  vtGeo.setDrawRange(0, Math.max(0, vm.trail.length - 1) * 6);
+  vtGeo.attributes.position.needsUpdate = true; vtGeo.attributes.color.needsUpdate = true;
+}
+// The eye: walking bobs it, a hit jolts it, being knocked down lays it on the ground.
+function fpCamera(dt) {
+  const x = lp(p, 'x'), z = lp(p, 'z'), y = lp(p, 'y'), yaw = lp(p, 'yaw');
+  const lying = p.st === 'down' || p.st === 'dead';
+  fpv.eye = damp(fpv.eye, lying ? 0.22 : tune.eye_height, lying ? 7 : 3.5, dt);
+  const speed = Math.min(1, Math.hypot(p.mvx, p.mvz) / tune.walk_speed) * (p.y > 0.5 ? 0 : 1);
+  fpv.amp = damp(fpv.amp, speed, 8, dt);
+  fpv.bob += dt * 9.5 * Math.max(0.15, speed);
+  // landing dips the view
+  if (fpv.wasAir && p.y <= 0.5) fpv.land = 1;
+  fpv.wasAir = p.y > 0.5; fpv.land = damp(fpv.land || 0, 0, 9, dt);
+  // lean a little into a sideways step
+  const side = (-p.mvx * Math.sin(p.yaw) + p.mvz * Math.cos(p.yaw)) / tune.walk_speed; // speed to the right
+  fpv.tilt = damp(fpv.tilt, lying ? 0 : side, 6, dt);
+  let rollT = lying ? (p.st === 'dead' ? 1.2 : 0.7) : -fpv.tilt * 0.035;
+  if (p.st === 'hurt') rollT += 0.06;
+  fpv.roll = damp(fpv.roll, rollT, lying ? 5 : 10, dt);
+  if (state.kick) { fpv.pitchK = Math.max(fpv.pitchK, 0.02 * state.kick); fpv.flash = 1; state.kick = 0; }
+  fpv.pitchK = damp(fpv.pitchK, 0, 10, dt); fpv.flash = (fpv.flash || 0) - dt * 6;
+  const hb = tune.head_bob * fpv.amp;
+  const bobY = Math.sin(fpv.bob * 2) * hb, bobX = Math.cos(fpv.bob) * hb * 0.7;
+  const rx = -Math.sin(yaw), rz = Math.cos(yaw);
+  const sh = state.shake ? state.shake * 0.006 : 0;
+  camera.position.set(toX(x) + rx * bobX + Math.sin(state.t * 83) * sh, toY(y) + fpv.eye + bobY - fpv.land * 0.06 + Math.sin(state.t * 71) * sh, toZ(z) + rz * bobX);
+  camera.rotation.order = 'YXZ';
+  camera.rotation.set(p.pitch + fpv.pitchK - fpv.land * 0.03 + (lying ? 0.25 : 0), -yaw - Math.PI / 2, fpv.roll);
+  if (camera.fov !== tune.fov) { camera.fov = tune.fov; camera.updateProjectionMatrix(); }
+}
+// Misty walls where a fight holds you in, so the edges are seen, not just felt.
+const WALL_TEX = (() => {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 64; const g = c.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, 0, 64); gr.addColorStop(0, 'rgba(168,216,255,0)'); gr.addColorStop(0.75, 'rgba(168,216,255,0.22)'); gr.addColorStop(1, 'rgba(200,240,255,0.5)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  g.globalCompositeOperation = 'destination-in'; // soft at the sides too
+  const sd = g.createLinearGradient(0, 0, 64, 0); sd.addColorStop(0, 'rgba(0,0,0,0)'); sd.addColorStop(0.25, '#000'); sd.addColorStop(0.75, '#000'); sd.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = sd; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c);
+})();
+const walls = [0, 1].map(() => {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(13, 1.8), new THREE.MeshBasicMaterial({ map: WALL_TEX, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false }));
+  m.rotation.y = Math.PI / 2; m.position.set(0, 0.9, 0.1); m.visible = false; world3.add(m); return m;
+});
+function placeWalls(cam, on, dt) {
+  walls.forEach((w, i) => {
+    w.position.x = toX(cam + (i ? W - EDGE + 6 : EDGE - 6));
+    w.userData.k = damp(w.userData.k || 0, on ? 1 : 0, 4, dt);
+    w.material.opacity = w.userData.k * (0.75 + Math.sin(state.t * 3 + i) * 0.15);
+    w.visible = w.userData.k > 0.01;
+  });
+}
+// view: { cam, hero, enemies, props, pickups, parts, clouds, waveFx, trail, fog, shake, camera, fp }
 function render3D(view) {
   frameNo++;
-  if (view.hero) poseHero(modelFor(view.hero, buildHero), view.hero);
-  for (const e of view.enemies || []) poseZombie(modelFor(e, () => buildZombie(e.kind)), e);
+  const now = performance.now() / 1000, dt = Math.min(0.05, Math.max(0.001, now - (fpv.last || now - 1 / 60))); fpv.last = now;
+  if (view.hero && !view.fp) poseHero(modelFor(view.hero, buildHero), view.hero);
+  for (const e of view.enemies || []) {
+    const m = modelFor(e, () => buildZombie(e.kind));
+    poseZombie(m, e);
+    if (view.fp) { // in first person a zombie turns to face you, smoothly
+      m.g.position.x = toX(lp(e, 'x')); m.g.position.z = toZ(lp(e, 'z'));
+      m.g.scale.x = 1;
+      if (e.st !== 'air' && e.st !== 'dead' && e.st !== 'down' && !(e.move === 'charge' && e.st === 'attack')) {
+        const want = Math.atan2(-(p.z - e.z) * PZ, (p.x - e.x) * PX);
+        if (m.yaw === undefined) m.yaw = want;
+        m.yaw += angleDiff(want, m.yaw) * (1 - Math.exp(-dt * 8));
+      } else if (m.yaw === undefined) m.yaw = e.face < 0 ? Math.PI : 0;
+      m.g.rotation.y = m.yaw;
+      placeShadow(m.shadow, lp(e, 'x'), lp(e, 'z'), KINDS[e.kind].shadow, e.y);
+    }
+  }
   for (const o of view.props || []) {
     if (o.hp <= 0) continue;
     const m = modelFor(o, () => buildProp(o.kind));
@@ -1282,20 +1493,39 @@ function render3D(view) {
   }
   syncFx(view);
   dropUnseen();
-  const cx = toX(view.cam + W / 2) + (view.shake ? Math.sin(state.t * 90) * view.shake * 0.02 : 0);
-  const cv = view.camera || { y: 3.1, z: 9.8, ly: 1.6, lz: -0.5 };
-  camera.position.set(cx, cv.y, cv.z); camera.lookAt(cx, cv.ly, cv.lz);
-  sky.position.x = cx * 0.92;
+  placeWalls(view.cam, view.fp && state.locked, dt);
+  let cx;
+  if (view.fp) {
+    fpCamera(dt); cx = camera.position.x;
+    world3.fog.near = 7; world3.fog.far = 36;
+    sky.position.set(cx, 0, camera.position.z);
+  } else {
+    cx = toX(view.cam + W / 2) + (view.shake ? Math.sin(state.t * 90) * view.shake * 0.02 : 0);
+    const cv = view.camera || { y: 3.1, z: 9.8, ly: 1.6, lz: -0.5 };
+    camera.rotation.set(0, 0, 0); camera.fov = 45; camera.updateProjectionMatrix();
+    camera.position.set(cx, cv.y, cv.z); camera.lookAt(cx, cv.ly, cv.lz);
+    world3.fog.near = 16; world3.fog.far = 58;
+    sky.position.set(cx * 0.92, 0, 0);
+  }
   moonLight.position.set(cx + 8, 12, -6); moonLight.target.position.set(cx, 0, 0);
+  renderer.clear();
   renderer.render(world3, camera);
+  if (view.fp) {
+    poseSword(dt);
+    // the lamp light warms the sword when you stand near one
+    const lx = Math.round((p.x - 300) / 620) * 620 + 300, d = Math.hypot((p.x - lx) * PX, (p.z - 168) * PZ);
+    vmWarm.intensity = Math.max(0, 3 - d) * 1.2;
+    vmCam.aspect = camera.aspect; vmCam.updateProjectionMatrix();
+    renderer.clearDepth(); renderer.render(vmScene, vmCam);
+  }
 }
 function playView() {
   return { cam: state.cam, hero: p, enemies: state.enemies, props: state.props, pickups: state.pickups, parts: state.parts,
-    clouds: state.clouds, waveFx: state.waveFx, trail: p.trail, fog: state.fog, shake: state.shake };
+    clouds: state.clouds, waveFx: state.waveFx, fog: state.fog, shake: state.shake, fp: true };
 }
-function project(x, y, z) { // world px to HUD px, for labels
+function project(x, y, z) { // world px to HUD px, for labels (third value: in front of the eye)
   const v = new THREE.Vector3(toX(x), toY(y), toZ(z)).project(camera);
-  return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H];
+  return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H, v.z < 1];
 }
 
 // ---- HUD ----------------------------------------------------------------------------------
@@ -1304,7 +1534,41 @@ function bar(x, y, w, h, k, c, back) {
   R(ctx, x - 1, y - 1, w + 2, h + 2, OUTLINE); R(ctx, x, y, w, h, back);
   R(ctx, x, y, Math.max(0, Math.round(w * k)), h, c); R(ctx, x, y, Math.max(0, Math.round(w * k)), 1, '#ffffff');
 }
+// A small arrow on the HUD, pointing at angle a (0 = up).
+function arrow(x, y, a, size, c) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(a);
+  ctx.fillStyle = OUTLINE; ctx.beginPath(); ctx.moveTo(0, -size - 1.5); ctx.lineTo(size + 1.5, size * 0.8 + 1); ctx.lineTo(-size - 1.5, size * 0.8 + 1); ctx.fill();
+  ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(0, -size); ctx.lineTo(size, size * 0.8); ctx.lineTo(-size, size * 0.8); ctx.fill();
+  ctx.restore();
+}
+// First-person aids: the aim mark, red at the edges when hurt, and arrows to zombies out of view.
+function drawFPAids() {
+  if (p.st !== 'dead' && p.st !== 'down') {
+    const c = 'rgba(232,236,244,0.85)';
+    R(ctx, 239, 131, 2, 2, c); R(ctx, 233, 132, 4, 1, c); R(ctx, 243, 132, 4, 1, c); R(ctx, 240, 126, 1, 4, c); R(ctx, 240, 135, 1, 4, c);
+  }
+  const hurt = Math.max(p.hurtT / 0.5, p.hp / tune.player_hp < 0.3 ? 0.35 + Math.sin(state.t * 5) * 0.12 : 0, p.st === 'dead' ? 0.8 : 0);
+  if (hurt > 0) {
+    const g = ctx.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, W * 0.62);
+    g.addColorStop(0, 'rgba(160,0,20,0)'); g.addColorStop(1, `rgba(170,10,30,${Math.min(0.75, hurt * 0.7)})`);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  }
+  const half = Math.atan(Math.tan(tune.fov * Math.PI / 360) * W / H) * 0.92;
+  for (const e of state.enemies) {
+    if (e.hp <= 0 || e.st === 'dead' || e.st === 'dying') continue;
+    const ux = (e.x - p.x) * PX, uz = (e.z - p.z) * PZ, d = Math.hypot(ux, uz);
+    const a = angleDiff(Math.atan2(uz, ux), p.yaw);
+    if (Math.abs(a) < half || d > 14) continue;
+    const danger = e.st === 'windup' || e.st === 'attack';
+    const x = W / 2 + Math.sin(a) * 210, y = H / 2 - Math.cos(a) * 112;
+    const k = Math.max(0.35, 1 - d / 14);
+    ctx.globalAlpha = danger ? 0.6 + Math.sin(state.t * 20) * 0.4 : k;
+    arrow(Math.max(10, Math.min(W - 10, x)), Math.max(30, Math.min(H - 10, y)), a, danger ? 6 : 4.5, danger ? '#ff4a4a' : '#c8f060');
+    ctx.globalAlpha = 1;
+  }
+}
 function drawHUD() {
+  drawFPAids();
   textShadow('HERO', 8, 9, 9, '#e8ecf4', 'left');
   bar(42, 6, 90, 6, p.hp / tune.player_hp, p.hp / tune.player_hp > 0.3 ? '#5ad06a' : '#e04a4a', '#3a1a20');
   for (let i = 0; i < state.lives; i++) heart(43 + i * 9, 16, C.scarf);
@@ -1316,11 +1580,10 @@ function drawHUD() {
   }
   if (state.hits >= 2) textShadow(`${state.hits} HITS`, 8, 40, 10, '#ffffff', 'left');
   if (state.chainShow > 0 && state.chainN > 0) textShadow(`CHAIN x${state.chainN}`, 8, 53, 9, '#a8d8ff', 'left');
-  if (state.go > 0 && ((state.go * 3) | 0) % 2 === 0) {
-    textShadow('GO', 438, 120, 14, '#ffffff', 'right');
-    const ax = 444, ay = 120;
-    R(ctx, ax, ay - 2, 10, 5, OUTLINE); R(ctx, ax + 1, ay - 1, 9, 3, '#ffffff');
-    for (let i = 0; i < 6; i++) { R(ctx, ax + 9 + i, ay - 6 + i, 2, 13 - i * 2, OUTLINE); R(ctx, ax + 9 + i, ay - 5 + i, 1, 11 - i * 2, '#ffffff'); }
+  if (state.go > 0) { // GO, with an arrow that points down the path whichever way you face
+    const blink = ((state.go * 3) | 0) % 2 === 0;
+    textShadow('GO', 240, 40, 14, blink ? '#ffffff' : '#a8d8ff');
+    arrow(240, 58, angleDiff(0, p.yaw), 6, blink ? '#ffffff' : '#a8d8ff');
   }
   if (state.banner) {
     const a = Math.min(1, state.banner.t * 2);
@@ -1432,6 +1695,9 @@ const scenes = {
 // ---- Loop: fixed step, frame time clamped ---------------------------------------------
 function step() {
   if (pressed('KeyM')) { setMuted(!muted); hit.delete('KeyM'); }
+  // remember where things were, so a frame between two steps can draw them part way
+  p.ox = p.x; p.oz = p.z; p.oy = p.y; p.oyaw = p.yaw;
+  for (const e of state.enemies || []) { e.ox = e.x; e.oz = e.z; }
   scenes[scene].update(STEP); hit.clear();
 }
 let last, acc = 0, ALPHA = 1;
@@ -1450,6 +1716,7 @@ function timer() { if (document.visibilityState === 'visible' && clock.now() - l
 window.game = {
   get scene() { return scene; },
   get state() { return state; },
+  get hero() { return p; },
   press(code) { hit.add(code); },
   hold(code, on) { on ? down.add(code) : down.delete(code); },
   get events() { return events; },
