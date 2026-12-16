@@ -5,17 +5,48 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Gravecutter</title>
-<meta name="claude:search" content="Gravecutter is a 2D side-scrolling sword brawler in moonlit pixel art. You play a lone swordsman cutting through a graveyard of shambling, running, bloated and crawling zombies with a three-hit combo, a jump and a spin slash, ending in a fight with a giant gravedigger boss. A beat-em-up played with the keyboard.">
+<meta name="claude:search" content="Gravecutter is a side-scrolling sword brawler in moonlit low-poly 3D. You play a lone swordsman cutting through a graveyard of shambling, running, bloated and crawling zombies with a three-hit combo, a jump and a spin slash, ending in a fight with a giant gravedigger boss. A beat-em-up played with the keyboard or on-screen phone buttons.">
 <style>
   html, body { margin: 0; height: 100%; background: #07060f; overflow: hidden; }
   body { font-variant-numeric: tabular-nums; }
-  canvas { display: block; margin: 0 auto; }
+  #wrap { position: relative; margin: 0 auto; }
+  #wrap canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+  body { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  /* Phone controls: shown only on a touch screen (or ?touch=1) */
+  .touch { display: none; position: fixed; z-index: 2; font: bold 15px "Courier New", monospace; color: #e8ecf4; }
+  body.touchui .touch { display: block; }
+  #stick { left: calc(18px + env(safe-area-inset-left)); bottom: calc(18px + env(safe-area-inset-bottom)); width: 136px; height: 136px;
+    border-radius: 50%; background: rgba(20, 18, 40, .45); border: 3px solid rgba(168, 216, 255, .35); }
+  #knob { position: absolute; left: 43px; top: 43px; width: 50px; height: 50px; border-radius: 50%;
+    background: rgba(214, 221, 232, .55); border: 3px solid #0b0814; pointer-events: none; }
+  .tri { position: absolute; width: 0; height: 0; border: 7px solid transparent; pointer-events: none; opacity: .6; }
+  .tri.u { left: 61px; top: 6px; border-bottom-color: #e8ecf4; } .tri.d { left: 61px; bottom: 6px; border-top-color: #e8ecf4; }
+  .tri.l { top: 61px; left: 6px; border-right-color: #e8ecf4; } .tri.r { top: 61px; right: 6px; border-left-color: #e8ecf4; }
+  #btns { right: calc(14px + env(safe-area-inset-right)); bottom: calc(14px + env(safe-area-inset-bottom)); width: 190px; height: 160px; }
+  .b { position: absolute; border-radius: 50%; border: 3px solid #0b0814; color: #fff; font: inherit; padding: 0;
+    box-shadow: inset 0 -5px 0 rgba(0,0,0,.35); text-shadow: 1px 1px 0 #0b0814; touch-action: none; }
+  .b.on { filter: brightness(1.5); transform: translateY(2px); }
+  #slash { right: 0; bottom: 0; width: 92px; height: 92px; background: rgba(200, 40, 60, .75); font-size: 17px; }
+  #jump { right: 98px; bottom: 0; width: 72px; height: 72px; background: rgba(60, 110, 200, .7); }
+  #spin { right: 28px; bottom: 98px; width: 66px; height: 66px; background: rgba(110, 160, 60, .75); }
+  #pause { right: calc(12px + env(safe-area-inset-right)); top: calc(40px + env(safe-area-inset-top)); width: 44px; height: 44px; border-radius: 10px;
+    background: rgba(20, 18, 40, .6); border: 3px solid rgba(168, 216, 255, .4); }
+  #pause i { position: absolute; top: 11px; width: 6px; height: 16px; background: #e8ecf4; pointer-events: none; }
+  #pause i:first-child { left: 11px; } #pause i:last-child { right: 11px; }
 </style>
 </head>
 <body>
-<canvas id="game"></canvas>
+<div id="wrap"><canvas id="gl"></canvas><canvas id="game"></canvas></div>
+<div id="stick" class="touch"><i class="tri u"></i><i class="tri d"></i><i class="tri l"></i><i class="tri r"></i><div id="knob"></div></div>
+<div id="btns" class="touch">
+  <button class="b" id="slash" data-k="KeyJ">SLASH</button>
+  <button class="b" id="jump" data-k="KeyK">JUMP</button>
+  <button class="b" id="spin" data-k="KeyL">SPIN</button>
+</div>
+<button class="touch" id="pause" data-k="KeyP" aria-label="Pause"><i></i><i></i></button>
+<script src="vendor/three.js"></script>
 <script src="config.js"></script>
 <script>
 'use strict';
@@ -28,9 +59,19 @@ const params = new URLSearchParams(location.search);
 const tune = new Proxy({}, { get: (_, k) => CONFIG[k].value }); // live: tune.speed is CONFIG.speed.value
 const STEP = 1 / 60;            // simulation step in seconds; motion is per second, never per frame
 const W = 480, H = 270;         // native pixel resolution, scaled up by whole numbers
-const PIXEL = true;             // pixel look: whole-number scale, no smoothing
+const PIXEL = true;             // the HUD is pixel art over a chunky low-resolution 3D view
 const FONT = '"Courier New", "Liberation Mono", monospace';
 const TITLE = 'GRAVECUTTER';
+// A phone or tablet gets on-screen controls; ?touch=1 shows them anywhere.
+let TOUCH = params.get('touch') === '1' || (window.matchMedia && matchMedia('(pointer: coarse)').matches);
+const TOUCH_CONTROLS = [
+  'Left stick: walk (up and down too)',
+  'SLASH: tap three times for a combo',
+  'JUMP: jump (slash in the air)',
+  'SPIN: spin slash (costs a little health)',
+  'Top right button: pause',
+];
+const KEYNAME = () => TOUCH ? { slash: 'SLASH', spin: 'SPIN', jump: 'JUMP' } : { slash: 'J', spin: 'L', jump: 'K' };
 const CONTROLS = [
   'Arrows or WASD: walk (up and down too)',
   'J or Z: slash (tap three times for a combo)',
@@ -56,12 +97,12 @@ const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 function fit() {
   const k = Math.min(innerWidth / W, innerHeight / H);
-  const s = PIXEL ? Math.max(1, Math.floor(k)) : k;
+  const s = PIXEL ? (k >= 2 ? Math.floor(k) : k) : k; // under 2x (a phone) the scale may be fractional, so it fills the screen
   const r = PIXEL ? 1 : s * (devicePixelRatio || 1);
   canvas.width = Math.round(W * r); canvas.height = Math.round(H * r);
-  canvas.style.width = Math.round(W * s) + 'px'; canvas.style.height = Math.round(H * s) + 'px';
-  canvas.style.marginTop = Math.max(0, Math.floor((innerHeight - H * s) / 2)) + 'px';
-  canvas.style.imageRendering = PIXEL ? 'pixelated' : 'auto';
+  const wrap = document.getElementById('wrap'); // the 3D view and the HUD share one box
+  wrap.style.width = Math.round(W * s) + 'px'; wrap.style.height = Math.round(H * s) + 'px';
+  wrap.style.marginTop = Math.max(0, Math.floor((innerHeight - H * s) / 2)) + 'px';
   ctx.setTransform(r, 0, 0, r, 0, 0); ctx.imageSmoothingEnabled = !PIXEL;
 }
 addEventListener('resize', fit); fit();
@@ -92,30 +133,6 @@ function pblob(g, cx, cy, rx, ry, c) { // a filled pixel ellipse
     if (hw > 0) g.fillRect(Math.round(cx - hw), Math.round(cy + dy), hw * 2, 1);
   }
 }
-// Figures are drawn into a buffer, then stamped with a 1-pixel dark outline.
-function makeBuf(w, h, ox, oy) {
-  const a = document.createElement('canvas'); a.width = w; a.height = h;
-  const b = document.createElement('canvas'); b.width = w; b.height = h;
-  return { a, b, ga: a.getContext('2d'), gb: b.getContext('2d'), w, h, ox, oy };
-}
-const BUF = makeBuf(112, 80, 56, 72), BIG = makeBuf(160, 112, 80, 104);
-function sprite(draw, sx, sy, flip, opt = {}) {
-  const B = opt.big ? BIG : BUF, { ga, gb } = B;
-  ga.clearRect(0, 0, B.w, B.h); ga.save(); ga.translate(B.ox, B.oy);
-  if (opt.clip !== undefined) { ga.beginPath(); ga.rect(-B.ox, -B.oy, B.w, B.oy + opt.clip); ga.clip(); }
-  if (opt.sink) ga.translate(0, opt.sink);
-  if (flip) ga.scale(-1, 1);
-  draw(ga); ga.restore();
-  gb.globalCompositeOperation = 'source-over'; gb.clearRect(0, 0, B.w, B.h); gb.drawImage(B.a, 0, 0);
-  gb.globalCompositeOperation = 'source-in'; gb.fillStyle = OUTLINE; gb.fillRect(0, 0, B.w, B.h);
-  const X = Math.round(sx) - B.ox, Y = Math.round(sy) - B.oy;
-  if (opt.alpha !== undefined) ctx.globalAlpha = opt.alpha;
-  ctx.drawImage(B.b, X - 1, Y); ctx.drawImage(B.b, X + 1, Y); ctx.drawImage(B.b, X, Y - 1); ctx.drawImage(B.b, X, Y + 1);
-  if (opt.flash) { gb.fillStyle = '#ffffff'; gb.fillRect(0, 0, B.w, B.h); ctx.drawImage(B.b, X, Y); }
-  else ctx.drawImage(B.a, X, Y);
-  gb.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
-}
-
 // ---- Input: keys by position (event.code), OS key repeat ignored ------------------------
 const down = new Set(), hit = new Set();
 const pressed = code => hit.has(code);
@@ -128,6 +145,40 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => down.delete(e.code));
 addEventListener('pointerdown', () => startAudio());
+
+// ---- Touch: a thumb stick and buttons that press the same keys --------------------------------
+function useTouch() { if (!TOUCH) TOUCH = true; document.body.classList.add('touchui'); }
+if (TOUCH) document.body.classList.add('touchui');
+addEventListener('touchstart', useTouch, { passive: true });
+for (const b of document.querySelectorAll('[data-k]')) {
+  const k = b.dataset.k;
+  const on = e => { e.preventDefault(); startAudio(); b.setPointerCapture && b.setPointerCapture(e.pointerId); if (!down.has(k)) hit.add(k); down.add(k); b.classList.add('on'); };
+  const off = e => { e.preventDefault(); down.delete(k); b.classList.remove('on'); };
+  b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off);
+  b.addEventListener('pointercancel', off); b.addEventListener('lostpointercapture', off);
+}
+{
+  const stick = document.getElementById('stick'), knob = document.getElementById('knob');
+  const DIRS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
+  let sid = null;
+  const move = e => {
+    const r = stick.getBoundingClientRect(), R0 = r.width / 2;
+    let dx = (e.clientX - r.left - R0) / R0, dy = (e.clientY - r.top - R0) / R0;
+    const m = Math.hypot(dx, dy); if (m > 1) { dx /= m; dy /= m; }
+    knob.style.transform = `translate(${dx * R0 * 0.6}px, ${dy * R0 * 0.6}px)`;
+    const want = { ArrowLeft: dx < -0.35, ArrowRight: dx > 0.35, ArrowUp: dy < -0.4, ArrowDown: dy > 0.4 };
+    for (const d of DIRS) want[d] ? down.add(d) : down.delete(d);
+  };
+  const end = () => { sid = null; knob.style.transform = ''; for (const d of DIRS) down.delete(d); };
+  stick.addEventListener('pointerdown', e => { e.preventDefault(); startAudio(); sid = e.pointerId; stick.setPointerCapture(sid); move(e); });
+  stick.addEventListener('pointermove', e => { if (e.pointerId === sid) move(e); });
+  stick.addEventListener('pointerup', end); stick.addEventListener('pointercancel', end); stick.addEventListener('lostpointercapture', end);
+}
+// A tap on the game itself starts, restarts and resumes.
+document.getElementById('game').addEventListener('pointerdown', e => {
+  if (scene === 'title' || scene === 'over' || scene === 'results') hit.add('Enter');
+  else if (scene === 'pause') hit.add('KeyP');
+});
 addEventListener('blur', () => down.clear());
 const K = {
   left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'],
@@ -197,25 +248,26 @@ const sfx = {
 // ---- The stage --------------------------------------------------------------------------
 const ZMIN = 182, ZMAX = 258;   // the depth strip: where feet can stand (screen y)
 const GROUND_TOP = 166;
+const EDGE = 40;                // px kept clear at each side of the stage view: the 3D camera shows about W - 2*EDGE
 const STAGE_END = 3180;         // world x of the stage's right edge
 // Each fight locks the camera at `at` and sends its waves. A wave starts once the zombies left
 // standing are `when` or fewer. side: L or R walks in from that edge, G rises from a grave at dx.
 const FIGHTS = [
-  { at: 40, hint: 'Tap J three times: the last cut throws them', waves: [
+  { at: 40, hint: () => `Tap ${KEYNAME().slash} three times: the last cut throws them`, waves: [
     { when: 99, spawns: [ { kind: 'shambler', side: 'G', dx: 330, z: 205 }, { kind: 'shambler', side: 'R', z: 235, delay: 0.6 } ] },
   ] },
-  { at: 640, hint: 'Surrounded? L spins the blade around you', waves: [
+  { at: 640, hint: () => `Surrounded? ${KEYNAME().spin} spins the blade around you`, waves: [
     { when: 99, spawns: [ { kind: 'shambler', side: 'L', z: 200 }, { kind: 'shambler', side: 'R', z: 215, delay: 0.2 },
       { kind: 'shambler', side: 'L', z: 245, delay: 0.5 }, { kind: 'shambler', side: 'R', z: 250, delay: 0.8 },
       { kind: 'runner', side: 'R', z: 225, delay: 1.6 } ] },
   ] },
-  { at: 1260, hint: 'Crawlers bite low: jump over them with K', waves: [
+  { at: 1260, hint: () => `Crawlers bite low: jump over them with ${KEYNAME().jump}`, waves: [
     { when: 99, spawns: [ { kind: 'crawler', side: 'G', dx: 300, z: 220 }, { kind: 'crawler', side: 'G', dx: 140, z: 250, delay: 0.4 },
       { kind: 'shambler', side: 'R', z: 200, delay: 0.8 }, { kind: 'shambler', side: 'L', z: 240, delay: 1.2 } ] },
     { when: 2, spawns: [ { kind: 'bloater', side: 'R', z: 225 }, { kind: 'runner', side: 'L', z: 205, delay: 0.7 },
       { kind: 'shambler', side: 'R', z: 250, delay: 1.1 } ] },
   ] },
-  { at: 1920, hint: 'Bloaters burst in poison: it hurts zombies too', waves: [
+  { at: 1920, hint: () => 'Bloaters burst in poison: it hurts zombies too', waves: [
     { when: 99, spawns: [ { kind: 'runner', side: 'R', z: 200 }, { kind: 'runner', side: 'L', z: 250, delay: 0.4 },
       { kind: 'shambler', side: 'R', z: 230, delay: 0.8 }, { kind: 'shambler', side: 'L', z: 215, delay: 1.0 },
       { kind: 'bloater', side: 'R', z: 245, delay: 1.6 } ] },
@@ -258,9 +310,8 @@ let scene, state, p, nextId = 1;
 function makeFog() {
   const fog = [];
   for (let i = 0; i < 34; i++) {
-    const front = i % 3 === 0;
-    fog.push({ x: hash(i * 3.1) * (W + 80) - 40, y: front ? 250 + hash(i * 5.7) * 26 : 172 + hash(i * 7.3) * 34,
-      r: 14 + Math.round(hash(i * 9.1) * 18), drift: 3 + hash(i * 1.3) * 7, px: 0, py: 0, front });
+    fog.push({ x: hash(i * 3.1) * (W + 160) - 80, z: 168 + hash(i * 7.3) * 100, h: 0.1 + hash(i * 5.7) * 0.35,
+      r: 16 + Math.round(hash(i * 9.1) * 20), drift: 3 + hash(i * 1.3) * 7, px: 0, pz: 0, pvx: 0, pvz: 0 });
   }
   return fog;
 }
@@ -420,7 +471,7 @@ function updateEnemy(e, dt) {
   }
   e.z = Math.max(ZMIN, Math.min(ZMAX, e.z));
 }
-function onScreen(e) { return e.x > state.cam + 4 && e.x < state.cam + W - 4; }
+function onScreen(e) { return e.x > state.cam + EDGE - 6 && e.x < state.cam + W - EDGE + 6; }
 
 // The Gravekeeper: a slow giant with a shovel. Overhead slam up close, a charge from afar,
 // shrugs off light cuts (flinches every boss_stagger damage), raises the dead as he weakens.
@@ -565,7 +616,7 @@ function updatePlayer(dt) {
         p.hitDone = true;
         const knock = p.combo === 2;
         swordHits(tune.slash_reach + (knock ? 4 : 0), tune.depth_reach, knock ? tune.finisher_damage : tune.slash_damage, knock, false);
-        pushFog(p.x + p.face * 20, p.z - 16);
+        pushFog(p.x + p.face * 20, p.z);
         if (knock) state.shake = Math.max(state.shake, 2);
       }
       if (p.t >= dur) {
@@ -584,7 +635,7 @@ function updatePlayer(dt) {
         if (!p.hitDone && p.jt > 0.06) {
           p.hitDone = true;
           swordHits(tune.slash_reach + 2, tune.depth_reach + 2, tune.finisher_damage, true, false);
-          pushFog(p.x + p.face * 18, p.z - p.y - 10);
+          pushFog(p.x + p.face * 18, p.z);
         }
       }
       if (p.y <= 0) { p.y = 0; p.vy = 0; p.st = 'move'; p.t = 0; }
@@ -593,7 +644,7 @@ function updatePlayer(dt) {
       if (!p.hitDone && p.t > 0.08) {
         p.hitDone = true;
         swordHits(tune.spin_radius, 99, tune.spin_damage, true, true);
-        pushFog(p.x, p.z - 14, 70);
+        pushFog(p.x, p.z, 70);
         state.shake = Math.max(state.shake, 2);
       }
       if (p.t > 0.42) { p.st = 'move'; p.t = 0; }
@@ -625,14 +676,14 @@ function updatePlayer(dt) {
   // The sword tip's trail, for the white arc.
   const pose = heroPose(p);
   if (pose.trail) {
-    p.trail.push({ x: p.x + pose.tx * p.face, y: p.z - p.y + pose.ty, life: 0.14 });
-    if (p.st === 'spin') p.trail.push({ x: p.x - pose.tx * p.face, y: p.z - p.y + pose.ty, life: 0.14 });
+    // world px: the tip (x, h) and the hand (bx, bh), h measured up from the ground
+    p.trail.push({ x: p.x + pose.tx * p.face, h: p.y - pose.ty, bx: p.x + pose.hx * p.face, bh: p.y - pose.hy, z: p.z, life: 0.14 });
   }
   for (const t of p.trail) t.life -= dt;
   p.trail = p.trail.filter(t => t.life > 0);
   // Bounds: the depth strip, and the screen while the camera is held.
   p.z = Math.max(ZMIN, Math.min(ZMAX, p.z));
-  p.x = Math.max(state.cam + 10, Math.min(state.cam + W - 10, p.x));
+  p.x = Math.max(state.cam + EDGE, Math.min(state.cam + W - EDGE, p.x));
   // Pickups.
   if (p.st !== 'dead') for (const k of state.pickups) {
     if (k.got || k.t < 0.3) continue;
@@ -656,7 +707,7 @@ function updateStage(dt) {
     if (fight && state.cam >= fight.at - 0.5) {
       state.cam = fight.at; state.locked = true; state.go = 0;
       state.waves = fight.waves.slice();
-      if (fight.hint) state.hint = { text: fight.hint, t: 7 };
+      if (fight.hint) state.hint = { text: fight.hint(), t: 7 };
     }
   }
   if (state.locked) {
@@ -684,11 +735,10 @@ function finish() {
   state.result = { bonus, timeBonus, time: state.t };
   scene = 'results';
 }
-function pushFog(x, y, power = 45) { // the sword's swing parts the ground fog
+function pushFog(x, z, power = 45) { // the sword's swing parts the ground fog
   for (const f of state.fog) {
-    const fx = f.x + f.px, fy = f.y + f.py, sx = x - state.cam;
-    const dx = fx - sx, dy = fy - y, dd = Math.hypot(dx, dy) || 1;
-    if (dd < 60) { f.pvx = (f.pvx || 0) + dx / dd * power; f.pvy = (f.pvy || 0) + dy / dd * power * 0.4; }
+    const dx = state.cam + f.x + f.px - x, dz = (f.z + f.pz - z) * 1.5, dd = Math.hypot(dx, dz) || 1;
+    if (dd < 64) { f.pvx += dx / dd * power; f.pvz += dz / dd * power * 0.3; }
   }
 }
 function updateWorldFx(dt) {
@@ -727,22 +777,80 @@ function updateWorldFx(dt) {
 }
 function updateFog(dt, dcam) {
   for (const f of state.fog) {
-    f.x += (f.front ? f.drift * 1.4 : f.drift) * dt - dcam * (f.front ? 1.15 : 0.95);
-    f.px += (f.pvx || 0) * dt; f.py += (f.pvy || 0) * dt;
-    f.pvx = (f.pvx || 0) * Math.pow(0.05, dt); f.pvy = (f.pvy || 0) * Math.pow(0.05, dt);
-    f.px *= Math.pow(0.5, dt); f.py *= Math.pow(0.5, dt);
-    if (f.x > W + 50) f.x -= W + 100; if (f.x < -50) f.x += W + 100;
+    f.x += f.drift * dt - dcam;
+    f.px += f.pvx * dt; f.pz += f.pvz * dt;
+    f.pvx *= Math.pow(0.05, dt); f.pvz *= Math.pow(0.05, dt);
+    f.px *= Math.pow(0.5, dt); f.pz *= Math.pow(0.5, dt);
+    if (f.x > W + 90) f.x -= W + 180; if (f.x < -90) f.x += W + 180;
   }
 }
 
-// ---- Drawing: the figures ------------------------------------------------------------------
+// ---- 3D: the graveyard and everyone in it ---------------------------------------------------
+// The game still thinks in pixels along the stage (x), down the depth strip (z) and up (y).
+// The renderer maps them to units: PX along and up, PZ for depth, so the strip has real depth.
+// It renders at a low resolution and scales up without smoothing: chunky low-poly 3D.
+const PX = 1 / 30, PZ = 1 / 16, ZC = 220;
+const toX = x => x * PX, toZ = z => (z - ZC) * PZ, toY = y => y * PX;
 const C = {
   steel: '#d6dde8', steelM: '#9aa6b8', steelD: '#5e6a80', scarf: '#c8283c', scarfD: '#82182a',
-  skin: '#e8c4a0', hair: '#2a2030', boot: '#3a2e2a', bootD: '#2a201c', pants: '#3c4458', pantsD: '#2c3244',
-  blade: '#f4fbff', edge: '#a8d8ff', hilt: '#d8a838', belt: '#6a4a2a',
+  skin: '#e8c4a0', hair: '#2a2030', boot: '#3a2e2a', pants: '#3c4458', pantsD: '#2c3244',
+  blade: '#eef6ff', hilt: '#d8a838', belt: '#6a4a2a',
   zs: '#7aa04e', zsD: '#4f7232', eye: '#e4ff5a', shirt: '#5c4a70', shirtD: '#3e3050', rag: '#4a3a2a',
 };
-// Hero pose: the sword hand and the blade's angle (radians, 0 points forward, negative is up).
+const glc = document.getElementById('gl');
+const renderer = new THREE.WebGLRenderer({ canvas: glc, antialias: false, powerPreference: 'high-performance' });
+const RW = CHEAP ? 320 : 640, RH = CHEAP ? 180 : 360;
+renderer.setPixelRatio(1); renderer.setSize(RW, RH, false);
+const world3 = new THREE.Scene();
+world3.background = new THREE.Color('#15132c');
+world3.fog = new THREE.Fog('#24224a', 16, 58);
+const camera = new THREE.PerspectiveCamera(45, 16 / 9, 0.1, 220);
+world3.add(new THREE.HemisphereLight('#8a96d8', '#2a2640', 2.4));
+const moonLight = new THREE.DirectionalLight('#d0dcff', 2.6);
+world3.add(moonLight, moonLight.target);
+
+// Parts: every figure is built of boxes and low-poly balls, each with a dark outline hull.
+const OUTLINE_MAT = new THREE.MeshBasicMaterial({ color: '#07060f', side: THREE.BackSide });
+const GEO = {};
+const boxGeo = (w, h, d) => GEO[`b${w},${h},${d}`] || (GEO[`b${w},${h},${d}`] = new THREE.BoxGeometry(w, h, d));
+const ballGeo = r => GEO[`s${r}`] || (GEO[`s${r}`] = new THREE.IcosahedronGeometry(r, 1));
+let MATS = null; // while a figure is built, its materials are collected here so a hit can flash them
+function lam(color, emissive) {
+  const m = new THREE.MeshLambertMaterial({ color, flatShading: true });
+  if (emissive) m.emissive = new THREE.Color(emissive);
+  m.userData.base = m.emissive.clone();
+  if (MATS) MATS.push(m);
+  return m;
+}
+function glow(color) { return new THREE.MeshBasicMaterial({ color }); }
+function B(parent, w, h, d, color, x, y, z, opt = {}) {
+  const m = new THREE.Mesh(boxGeo(w, h, d), opt.mat || lam(color, opt.emissive));
+  m.position.set(x, y, z);
+  if (opt.outline !== false) m.add(new THREE.Mesh(boxGeo(w + 0.05, h + 0.05, d + 0.05), OUTLINE_MAT));
+  parent.add(m); return m;
+}
+function Ball(parent, r, color, x, y, z, opt = {}) {
+  const m = new THREE.Mesh(ballGeo(r), opt.mat || lam(color, opt.emissive));
+  m.position.set(x, y, z);
+  if (opt.outline !== false) m.add(new THREE.Mesh(ballGeo(r + 0.03), OUTLINE_MAT));
+  parent.add(m); return m;
+}
+function pivot(parent, x, y, z) { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; }
+const SHADOW_GEO = new THREE.CircleGeometry(1, 14);
+const SHADOW_MAT = new THREE.MeshBasicMaterial({ color: '#05040c', transparent: true, opacity: 0.5, depthWrite: false });
+function blobShadow() { const s = new THREE.Mesh(SHADOW_GEO, SHADOW_MAT); s.rotation.x = -Math.PI / 2; world3.add(s); return s; }
+function softTex(inner, outer) { // a round, soft-edged texture for fog, halos and glows
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, inner); gr.addColorStop(1, outer); g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const FOG_TEX = softTex('rgba(200,214,240,1)', 'rgba(200,214,240,0)');
+const GLOW_TEX = softTex('rgba(255,190,90,1)', 'rgba(255,190,90,0)');
+
+// ---- The hero ----
+// Hero pose: the sword hand (px from the feet, y negative is up) and the blade's angle
+// (radians, 0 points forward, negative is up). The 2D trail and the 3D model both read it.
 function heroPose(p) {
   let hx = 5, hy = -15, a = -0.55, trail = false, len = 17;
   if (p.st === 'attack') {
@@ -758,371 +866,437 @@ function heroPose(p) {
   else if (p.st === 'hurt') { a = 1.1; hx = 3; hy = -13; }
   return { hx, hy, a, len, trail, tx: hx + Math.cos(a) * len, ty: hy + Math.sin(a) * len };
 }
-function drawSword(g, hx, hy, a, len) {
-  const c = Math.cos(a), s = Math.sin(a);
-  pline(g, hx - c * 3, hy - s * 3, hx, hy, C.belt, 2);                         // grip
-  pline(g, hx - s * 3, hy + c * 3, hx + s * 3, hy - c * 3, C.hilt, 2);         // crossguard
-  pline(g, hx + c * 2, hy + s * 2, hx + c * len, hy + s * len, C.edge, 2);     // blade
-  pline(g, hx + c * 2, hy + s * 2, hx + c * (len - 1), hy + s * (len - 1), C.blade, 1);
+function buildHero() {
+  MATS = [];
+  const g = new THREE.Group(), b = pivot(g, 0, 0, 0), m = { g, b };
+  m.legs = [-0.07, 0.07].map((z, i) => {
+    const l = pivot(b, 0, 0.4, z);
+    B(l, 0.1, 0.36, 0.1, i ? C.pants : C.pantsD, 0, -0.18, 0); B(l, 0.15, 0.08, 0.12, C.boot, 0.03, -0.36, 0);
+    return l;
+  });
+  m.torso = pivot(b, 0, 0.4, 0);
+  B(m.torso, 0.3, 0.36, 0.24, C.steelM, 0, 0.18, 0); B(m.torso, 0.08, 0.3, 0.25, C.steel, -0.06, 0.2, 0, { outline: false });
+  B(m.torso, 0.31, 0.05, 0.25, C.belt, 0, 0.02, 0);
+  B(m.torso, 0.22, 0.22, 0.22, C.skin, 0.02, 0.48, 0);
+  B(m.torso, 0.25, 0.08, 0.25, C.hair, 0, 0.61, 0); B(m.torso, 0.07, 0.2, 0.25, C.hair, -0.1, 0.5, 0);
+  B(m.torso, 0.03, 0.05, 0.03, '#1a1424', 0.13, 0.5, 0.06, { outline: false, mat: glow('#1a1424') });
+  B(m.torso, 0.03, 0.05, 0.03, '#1a1424', 0.13, 0.5, -0.06, { outline: false, mat: glow('#1a1424') });
+  B(m.torso, 0.33, 0.07, 0.27, C.scarf, 0, 0.36, 0);
+  m.scarf = []; let at = pivot(m.torso, -0.15, 0.35, 0.02);
+  for (let i = 0; i < 4; i++) { B(at, 0.14, 0.06, 0.1, i % 2 ? C.scarfD : C.scarf, -0.07, 0, 0); m.scarf.push(at); at = pivot(at, -0.13, 0, 0); }
+  B(m.torso, 0.08, 0.26, 0.08, C.steelD, -0.04, 0.2, -0.16);
+  m.arm = pivot(m.torso, 0.04, 0.3, 0.16);
+  B(m.arm, 0.24, 0.08, 0.08, C.steelM, 0.12, 0, 0);
+  m.sword = pivot(b, 0, 0, 0.18);
+  B(m.sword, 0.1, 0.045, 0.045, C.belt, -0.05, 0, 0); B(m.sword, 0.045, 0.17, 0.07, C.hilt, 0.01, 0, 0);
+  B(m.sword, 0.6, 0.06, 0.025, C.blade, 0.34, 0, 0, { emissive: '#3a4a60' });
+  m.mats = MATS; MATS = null;
+  m.shadow = blobShadow();
+  world3.add(g); return m;
 }
-function drawHero(g, p) {
-  if (p.st === 'dead' || p.st === 'down') { // lying in the dirt
-    R(g, -12, -5, 6, 4, C.skin); R(g, -13, -6, 3, 4, C.hair);
-    R(g, -6, -6, 11, 5, C.steelM); R(g, -6, -6, 11, 2, C.steel); R(g, -7, -6, 2, 3, C.scarf);
-    R(g, 5, -5, 8, 3, C.pants); R(g, 12, -5, 3, 4, C.boot);
-    pline(g, 0, -1, 14, -1, C.edge, 1);
-    return;
-  }
+function poseHero(m, p) {
+  const lying = p.st === 'dead' || p.st === 'down';
   const pose = heroPose(p);
-  const air = p.st === 'jump';
-  const w = p.moving ? Math.round(Math.sin(p.anim * 11) * 3) : 0;
-  const bob = p.moving ? (Math.abs(Math.sin(p.anim * 11)) > 0.7 ? -1 : 0) : 0;
-  const lean = p.st === 'attack' && p.combo === 2 ? 1 : p.st === 'hurt' ? -1 : 0;
-  // scarf tail streaming behind
-  for (let i = 0; i < 6; i++) {
-    const wy = Math.round(Math.sin(p.anim * 9 + i * 0.9) * 1.2) + (i >> 1) + (air ? -1 : 0);
-    R(g, -6 - i * 2 + lean, -23 + bob + wy, 3, 2, i % 2 ? C.scarfD : C.scarf);
-  }
-  // legs
-  if (air) {
-    R(g, -4, -13, 3, 6, C.pantsD); R(g, -5, -8, 4, 3, C.bootD);
-    R(g, 0, -13, 3, 6, C.pants); R(g, 1, -9, 4, 3, C.boot);
-  } else {
-    R(g, -3 - w, -12, 3, 9, C.pantsD); R(g, -3 - w, -3, 4, 3, C.bootD);
-    R(g, -1 + w, -12, 3, 9, C.pants); R(g, -1 + w, -3, 5, 3, C.boot);
-  }
-  // body
-  const by = bob, bx = lean;
-  R(g, -4 + bx, -22 + by, 9, 11, C.steelM); R(g, -3 + bx, -22 + by, 3, 10, C.steel);
-  R(g, 3 + bx, -21 + by, 2, 9, C.steelD); R(g, -4 + bx, -13 + by, 9, 2, C.belt);
-  R(g, -4 + bx, -11 + by, 9, 2, C.steelD);
-  // head
-  R(g, -2 + bx, -29 + by, 7, 7, C.skin); R(g, -3 + bx, -30 + by, 8, 3, C.hair); R(g, -3 + bx, -28 + by, 2, 4, C.hair);
-  R(g, 3 + bx, -26 + by, 1, 2, '#1a1424'); R(g, 4 + bx, -23 + by, 1, 1, '#c89a80');
-  // scarf wrap
-  R(g, -4 + bx, -23 + by, 9, 2, C.scarf); R(g, -4 + bx, -22 + by, 3, 1, C.scarfD);
-  // back arm, then sword arm
-  R(g, -4 + bx, -20 + by, 2, 6, C.steelD);
-  pline(g, 1 + bx, -20 + by, pose.hx + bx, pose.hy + by, C.steelM, 2);
-  R(g, pose.hx + bx - 1, pose.hy + by - 1, 2, 2, C.skin);
-  drawSword(g, pose.hx + bx, pose.hy + by, pose.a, pose.len);
+  m.g.position.set(toX(p.x), toY(p.y), toZ(p.z));
+  m.g.scale.x = p.face < 0 ? -1 : 1;
+  m.g.rotation.y = p.st === 'spin' ? p.t * 28 : 0;
+  m.b.rotation.z = lying ? 1.45 : p.st === 'hurt' ? 0.22 : p.st === 'attack' && p.combo === 2 ? -0.18 : 0;
+  m.b.position.y = lying ? 0.12 : 0;
+  const w = p.moving ? Math.sin(p.anim * 11) * 0.65 : 0;
+  if (p.st === 'jump') { m.legs[0].rotation.z = 0.7; m.legs[1].rotation.z = -0.4; }
+  else { m.legs[0].rotation.z = w; m.legs[1].rotation.z = -w; }
+  m.torso.position.y = 0.4 + (p.moving ? Math.abs(Math.sin(p.anim * 11)) * 0.03 : 0);
+  m.scarf.forEach((s, i) => { s.rotation.z = Math.sin(p.anim * 9 + i) * 0.3 + (p.moving ? -0.25 : 0.1) * (i === 0 ? 1 : 0.4); });
+  const hx = pose.hx * PX, hy = -pose.hy * PX;
+  m.sword.position.set(hx, hy, 0.18); m.sword.rotation.z = -pose.a;
+  m.arm.rotation.z = Math.atan2(hy - 0.7, hx - 0.04);
+  m.sword.visible = !lying;
+  const blink = p.inv > 0 && p.st !== 'down' && ((state.t * 15) | 0) % 2 === 0;
+  m.g.visible = !blink;
+  flashMats(m.mats, p.flash > 0 ? 1 : 0);
+  m.shadow.visible = m.g.visible;
+  placeShadow(m.shadow, p.x, p.z, 9, p.y);
 }
-function zombieArms(e, base) { // how far the claws reach in this state
-  if (e.st === 'windup') return { up: -6, out: -1 };
-  if (e.st === 'attack') return { up: 1, out: 5 };
-  return { up: Math.round(Math.sin(e.anim * 3 + base) * 1), out: 0 };
+function flashMats(mats, k, col) {
+  for (const mt of mats) { if (k > 0) mt.emissive.set(col || '#ffffff').multiplyScalar(k); else mt.emissive.copy(mt.userData.base); }
 }
-function drawShambler(g, e) {
-  const w = e.st === 'walk' ? Math.round(Math.sin(e.anim * 5) * 2) : 0;
-  const arm = zombieArms(e, 0), hurt = e.st === 'hurt' ? -2 : 0;
-  R(g, -4 - w, -11, 3, 11, C.rag); R(g, -5 - w, -2, 4, 2, '#2a221a');          // back leg
-  R(g, 0 + w, -11, 3, 11, '#5a4834'); R(g, 0 + w, -2, 5, 2, '#2a221a');         // front leg, dragging foot
-  R(g, -6 + hurt, -16, 2, 7, C.zsD);                                              // back arm hangs
-  R(g, -5 + hurt, -22, 10, 12, C.shirt); R(g, 2 + hurt, -21, 3, 10, C.shirtD);    // hunched torso
-  R(g, -5 + hurt, -11, 2, 2, C.shirt); R(g, -1 + hurt, -11, 3, 1, C.shirt); R(g, 3 + hurt, -11, 2, 2, C.shirtD);
-  R(g, -2 + hurt, -18, 2, 3, C.zs);                                               // a rip, skin through
-  R(g, 2 + hurt, -27 + arm.up * 0, 7, 7, C.zs); R(g, 2 + hurt, -28, 5, 2, C.zsD); // head, pushed forward
-  R(g, 6 + hurt, -21, 4, 2, C.zsD); R(g, 7 + hurt, -21, 1, 1, '#d8d0b0');         // slack jaw, one tooth
-  R(g, 6 + hurt, -25, 2, 2, C.eye); R(g, 3 + hurt, -25, 1, 1, C.eye);
-  R(g, 3 + hurt, -19 + arm.up, 10 + arm.out, 2, C.zs); R(g, 12 + hurt + arm.out, -20 + arm.up, 2, 3, C.zs);  // front arm
-  R(g, 2 + hurt, -16 + arm.up, 12 + arm.out, 2, C.zsD); R(g, 13 + hurt + arm.out, -17 + arm.up, 2, 3, C.zsD); // longer arm
-}
-function drawRunner(g, e) {
-  const running = e.st === 'walk' || e.st === 'attack';
-  const sp = e.st === 'attack' ? 20 : 14;
-  const w = running ? Math.round(Math.sin(e.anim * sp) * 5) : 0;
-  const lunge = e.st === 'attack', crouch = e.st === 'windup' ? 3 : 0;
-  const skin = '#a6c070', skinD = '#6e8a42', shirt = '#8a3a2c', shirtD = '#5e2418', pants = '#2e3448';
-  if (lunge) { R(g, -10, -9, 9, 3, pants); R(g, -12, -8, 3, 3, '#1e1e24'); R(g, -1, -11, 3, 8, pants); R(g, -1, -3, 4, 3, '#1e1e24'); }
-  else {
-    R(g, -2 - w, -13 + crouch, 3, 13 - crouch, pants); R(g, -3 - w, -2, 4, 2, '#1e1e24');
-    R(g, 0 + w, -13 + crouch, 3, 13 - crouch, '#3a4258'); R(g, 0 + w, -2, 4, 2, '#1e1e24');
-  }
-  for (let r = 0; r < 10; r++) R(g, -3 + ((9 - r) >> 1) + (lunge ? 2 : 0), -23 + r + crouch, 7, 1, r % 4 === 3 ? shirtD : shirt); // leaning torso
-  R(g, -4 + (lunge ? 2 : 0), -14 + crouch, 2, 2, shirtD);
-  const hx = (lunge ? 9 : 5), hy = -30 + crouch;
-  R(g, hx, hy, 6, 6, skin); R(g, hx, hy, 6, 1, skinD); R(g, hx - 1, hy + 1, 2, 2, '#3a3a2a');   // head, patchy hair
-  R(g, hx + 4, hy + 2, 2, 1, C.eye); R(g, hx + 4, hy + 4, 3, 3, '#2a0a10');                    // eye, gaping mouth
-  if (lunge) { R(g, 6, -21, 10, 2, skin); R(g, 6, -18, 9, 2, skinD); R(g, 15, -22, 2, 3, skin); }
-  else { const s = Math.round(Math.sin(e.anim * sp) * 3); R(g, 1 - s, -19 + crouch, 2, 7, skin); R(g, 3 + s, -20 + crouch, 2, 6, skinD); }
-}
-function drawBloater(g, e) {
-  const swell = e.hp <= 2 ? Math.round(Math.abs(Math.sin(e.anim * 12)) * 1) : 0;
-  const w = e.st === 'walk' ? Math.round(Math.sin(e.anim * 4) * 1) : 0;
-  const slam = e.st === 'attack' ? 3 : e.st === 'windup' ? -2 : 0;
-  R(g, -8 - w, -5, 5, 5, '#3a3020'); R(g, 3 + w, -5, 5, 5, '#4a3e2a');
-  const rx = 12 + swell, ry = 11 + swell, cy = -16;
-  pblob(g, slam > 0 ? 2 : 0, cy, rx, ry, '#8fa848');
-  pblob(g, (slam > 0 ? 2 : 0) + 3, cy + 3, rx - 4, ry - 4, '#6f8a32');      // underbelly shade
-  pblob(g, (slam > 0 ? 2 : 0) - 4, cy - 4, 4, 3, '#b0c868');               // shine
-  R(g, -2, cy + 2, 8, 1, '#5a3a5a'); R(g, -4, cy - 1, 1, 6, '#5a3a5a');      // veins
-  R(g, 5, cy - 6, 3, 3, '#e8f070'); R(g, -7, cy + 3, 2, 2, '#e8f070'); R(g, 2, cy + 6, 3, 2, '#d0e050');  // pustules
-  R(g, -2, cy - ry - 5, 6, 5, '#8fa848'); R(g, 1, cy - ry - 3, 2, 1, C.eye); R(g, -1, cy - ry - 4, 4, 1, '#5a7030'); // tiny head
-  R(g, rx - 1 + slam, cy - 3 + (slam > 0 ? 3 : 0), 5, 2, '#7a9640');       // stubby arm
-}
-function drawCrawler(g, e) {
-  const reach = e.st === 'attack' ? 5 : e.st === 'windup' ? -2 : 0;
-  const s = e.st === 'walk' ? Math.round(Math.sin(e.anim * 6) * 2) : 0;
-  const skin = '#88a07a', skinD = '#5a7050';
-  R(g, -14, -4, 4, 2, '#4a4a58'); R(g, -12, -3, 3, 3, '#3a3a48');          // trailing rags
-  R(g, -10, -7, 13, 6, '#5a5a6a'); R(g, -10, -7, 13, 2, '#6e6e80');        // torso on the ground
-  R(g, -4, -5, 2, 3, skin);                                                // rib showing
-  R(g, 3, -9, 7, 6, skin); R(g, 3, -9, 7, 2, skinD); R(g, 8, -7, 2, 1, C.eye); R(g, 7, -5, 3, 2, '#2a0a10');
-  R(g, 8 + reach, -3 - s, 8, 2, skin); R(g, 15 + reach, -4 - s, 2, 3, skin);       // reaching arm
-  R(g, 2, -2 + s, 7, 2, skinD); R(g, 8, -2 + s, 2, 2, skinD);                     // dragging arm
-}
-function drawGravekeeper(g, e) {
-  const coat = '#3a3248', coatD = '#262034', skin = '#a8b494', skinD = '#7a8a6c', stitch = '#4a3040';
-  const w = e.st === 'walk' ? Math.round(Math.sin(e.anim * 3) * 2) : 0;
-  const charge = e.st === 'attack' && e.move === 'charge' || e.st === 'windup' && e.move === 'charge';
-  const lean = charge ? 6 : 0;
-  R(g, -11 - w, -18, 8, 18, '#2e2a26'); R(g, -12 - w, -3, 10, 3, '#1a1614');   // legs
-  R(g, 3 + w, -18, 8, 18, '#3a3430'); R(g, 3 + w, -3, 11, 3, '#1a1614');
-  R(g, -15 + lean / 2, -46, 28, 30, coat); R(g, -15 + lean / 2, -46, 8, 30, coatD);   // the coat
-  R(g, -16 + lean / 2, -20, 30, 4, coatD); R(g, -14, -17, 4, 3, coatD); R(g, 6, -17, 5, 2, coatD); // tails
-  R(g, -11 + lean, -53, 20, 9, coat); R(g, -11 + lean, -53, 6, 9, coatD);              // shoulder hump
-  R(g, -16, -22, 4, 1, '#2a1e14');                                                    // lantern chain
-  R(g, -18, -21, 5, 7, '#6a5a3a'); R(g, -17, -20, 3, 5, '#ffcc66');                  // lantern
-  const hx = 5 + lean, hy = -56;
-  R(g, hx, hy, 13, 12, skin); R(g, hx, hy, 13, 3, skinD);                            // head
-  for (let i = 0; i < 5; i++) R(g, hx + 1 + i * 2, hy + 5, 1, i % 2 ? 1 : 2, stitch); // stitched brow
-  R(g, hx + 9, hy + 6, 3, 2, C.eye); R(g, hx + 3, hy + 6, 1, 1, stitch); R(g, hx + 4, hy + 7, 1, 1, stitch); // eye, sewn eye
-  R(g, hx + 6, hy + 10, 7, 3, skinD); R(g, hx + 7, hy + 10, 1, 2, '#d8d0b0'); R(g, hx + 10, hy + 10, 1, 2, '#d8d0b0');
-  // the shovel: raised for the slam, down while walking, low and forward for the charge
-  let a = 0.55, sx = 12 + lean, sy = -30;
-  if (e.st === 'windup' && e.move === 'slam') { a = -2.3; sx = 4; sy = -50; }
-  else if (e.st === 'attack' && e.move === 'slam') { a = 0.45; sx = 14; sy = -28; }
-  else if (charge) { a = 0.1; sx = 16; sy = -28; }
-  const c = Math.cos(a), s = Math.sin(a), L = 36;
-  pline(g, -2 + lean, -42, sx, sy, coat, 4); R(g, sx - 2, sy - 2, 5, 5, skin);
-  pline(g, sx - c * 8, sy - s * 8, sx + c * L, sy + s * L, '#6a4a2a', 2);
-  const bx = sx + c * L, by = sy + s * L;
-  for (let i = -4; i <= 4; i++) pline(g, bx - s * i, by + c * i, bx - s * i + c * 9, by + c * i + s * 9, i === -4 ? '#b8c0cc' : '#8c96a4', 1);
-}
-const DRAW = { shambler: drawShambler, runner: drawRunner, bloater: drawBloater, crawler: drawCrawler, gravekeeper: drawGravekeeper };
-function drawLying(g, e) { // a zombie knocked flat
-  const d = { shambler: [C.shirt, C.zs], runner: ['#8a3a2c', '#a6c070'], crawler: ['#5a5a6a', '#88a07a'], bloater: ['#8fa848', '#8fa848'] }[e.kind];
-  R(g, -12, -5, 16, 5, d[0]); R(g, 4, -6, 7, 6, d[1]); R(g, 8, -4, 2, 1, e.hp > 0 ? C.eye : '#3a3a2a');
-  R(g, -16, -3, 5, 3, C.rag);
-}
-function drawEnemy(e, sx, sy) {
-  const d = KINDS[e.kind];
-  const flip = e.face < 0;
-  if (e.st === 'dead' && !d.boss) {
-    if (e.kind === 'bloater') return;
-    if (((e.t * 12) | 0) % 2 === 0) sprite(g => drawLying(g, e), sx, sy, flip);
-    return;
-  }
-  if (d.boss && (e.st === 'dead')) { sprite(g => { R(g, -30, -10, 60, 10, '#3a3248'); R(g, 20, -14, 14, 12, '#a8b494'); }, sx, sy, flip, { big: true, alpha: Math.max(0, 1 - e.t) }); return; }
-  if ((e.st === 'down' || e.st === 'air') && !d.boss) { sprite(g => drawLying(g, e), sx, sy, flip, { flash: e.flash > 0 }); return; }
-  const opt = { flash: e.flash > 0, big: !!d.boss };
-  if (e.st === 'enter') { const k = Math.min(1, e.t / 0.8); opt.clip = 0; opt.sink = Math.round((1 - k) * (d.low ? 10 : 30)); }
-  if (e.st === 'getup') opt.sink = Math.round((1 - e.t / 0.4) * 6);
-  if (e.st === 'windup' && ((e.t * 16) | 0) % 2 === 0 && !d.boss) opt.flash = opt.flash || e.t > KINDS[e.kind].windup() - 0.15;
-  if (d.boss && e.st === 'dying') { opt.sink = Math.round(e.t * 10); opt.flash = ((e.t * 10) | 0) % 2 === 0; }
-  let ox = 0;
-  if (e.st === 'windup' && e.kind === 'runner') ox = Math.round(Math.sin(e.t * 60));
-  if (d.boss && e.st === 'windup' && e.move === 'charge') ox = Math.round(Math.sin(e.t * 70) * 1.5);
-  sprite(g => DRAW[e.kind](g, e), sx + ox, sy, flip, opt);
-}
-function drawProp(g, o) {
-  if (o.kind === 'crate') {
-    R(g, -9, -15, 18, 15, '#7a5232'); R(g, -9, -15, 18, 2, '#a87a4a'); R(g, -9, -8, 18, 1, '#5a3a20');
-    pline(g, -8, -13, 7, -2, '#5a3a20', 2); R(g, -9, -15, 2, 15, '#5a3a20'); R(g, 7, -15, 2, 15, '#5a3a20');
-    if (o.hp < 2) { R(g, -2, -12, 1, 6, '#2a1a10'); R(g, -1, -7, 3, 1, '#2a1a10'); }
-  } else {
-    R(g, -7, -18, 14, 18, '#7a8494'); R(g, -5, -20, 10, 2, '#7a8494'); R(g, -3, -21, 6, 1, '#7a8494');
-    R(g, -7, -18, 3, 18, '#9aa2ae'); R(g, 4, -18, 3, 18, '#5a6270');
-    R(g, -1, -16, 2, 9, '#4a5262'); R(g, -3, -13, 6, 2, '#4a5262');          // engraved cross
-    R(g, -7, -3, 14, 3, '#4a6a3a'); R(g, -6, -5, 3, 2, '#4a6a3a');            // moss
-    if (o.hp < 2) { pline(g, 2, -19, -1, -9, '#2a2e38', 1); pline(g, -1, -9, 3, -4, '#2a2e38', 1); }
-  }
-}
-function drawPickup(g, k) {
-  if (k.kind === 'bread') {
-    R(g, -6, -6, 12, 6, '#d89a4a'); R(g, -5, -7, 10, 2, '#e8b868'); R(g, -6, -1, 12, 1, '#a86a2a');
-    R(g, -3, -6, 1, 3, '#a86a2a'); R(g, 0, -6, 1, 3, '#a86a2a'); R(g, 3, -6, 1, 3, '#a86a2a');
-  } else if (k.kind === 'meat') {
-    pblob(g, -1, -4, 5, 4, '#a8502a'); pblob(g, -2, -5, 3, 2, '#c87040');
-    R(g, 3, -4, 6, 2, '#f0e8d8'); R(g, 8, -5, 2, 2, '#f0e8d8'); R(g, 8, -2, 2, 2, '#f0e8d8');
-  } else {
-    pblob(g, 0, -5, 5, 5, '#a88a4a'); R(g, -2, -11, 4, 2, '#5a3a1a'); R(g, -3, -12, 6, 1, '#a88a4a');
-    R(g, 1, -6, 2, 2, '#ffd84a'); R(g, -3, -3, 2, 1, '#ffd84a');
-  }
+function placeShadow(s, x, z, r, y) {
+  const k = Math.max(0.4, 1 - y / 80);
+  s.position.set(toX(x), 0.012, toZ(z)); s.scale.set(r * PX * 1.5 * k, r * PX * 0.9 * k, 1);
 }
 
-// ---- Drawing: the graveyard ---------------------------------------------------------------
-const SKY = ['#0b0a1c', '#0f0d24', '#14122c', '#191734', '#1f1c3c', '#252244', '#2c284c', '#332e52'];
-function drawSky(cam) {
-  for (let i = 0; i < SKY.length; i++) R(ctx, 0, i * 21, W, 22, SKY[i]);
-  for (let i = 0; i < 70; i++) {
-    const sx = ((hash(i * 2.3) * W * 1.5 - cam * 0.02) % W + W) % W, sy = hash(i * 4.1) * 120;
-    const tw = Math.sin(state.t * 2 + i) > 0.6;
-    R(ctx, sx, sy, 1, 1, tw ? '#ffffff' : hash(i) > 0.5 ? '#8a8ab8' : '#5a5a88');
+// ---- The zombies ----
+function buildZombie(kind) {
+  MATS = [];
+  const g = new THREE.Group(), b = pivot(g, 0, 0, 0), m = { g, b, kind };
+  if (kind === 'shambler' || kind === 'runner') {
+    const run = kind === 'runner';
+    const skin = run ? '#a6c070' : C.zs, skinD = run ? '#6e8a42' : C.zsD;
+    const shirt = run ? '#8a3a2c' : C.shirt, pants = run ? '#2e3448' : C.rag;
+    const hip = run ? 0.44 : 0.36;
+    m.legs = [-0.07, 0.07].map((z, i) => { const l = pivot(b, 0, hip, z); B(l, run ? 0.08 : 0.1, hip, 0.09, i ? pants : '#2a221a', 0, -hip / 2, 0); B(l, 0.13, 0.06, 0.1, '#1e1a16', 0.03, -hip + 0.02, 0); return l; });
+    m.torso = pivot(b, 0, hip, 0);
+    B(m.torso, run ? 0.22 : 0.3, 0.36, 0.22, shirt, 0, 0.18, 0);
+    B(m.torso, 0.1, 0.1, 0.23, skin, 0.03, 0.22, 0, { outline: false });      // a rip, skin through
+    B(m.torso, 0.3, 0.06, 0.2, run ? '#5e2418' : C.shirtD, -0.02, 0.0, 0);   // torn hem
+    m.head = pivot(m.torso, run ? 0.1 : 0.12, 0.44, 0);
+    B(m.head, 0.22, 0.22, 0.22, skin, 0, 0, 0); B(m.head, 0.23, 0.06, 0.23, skinD, 0, 0.1, 0);
+    B(m.head, 0.12, 0.06, 0.16, run ? '#2a0a10' : skinD, 0.07, -0.11, 0);   // jaw
+    B(m.head, 0.03, 0.04, 0.05, C.eye, 0.115, 0.02, 0.06, { outline: false, mat: glow(C.eye) });
+    B(m.head, 0.03, 0.03, 0.04, C.eye, 0.115, 0.03, -0.06, { outline: false, mat: glow(C.eye) });
+    m.arms = [0.15, -0.15].map((z, i) => { const a = pivot(m.torso, 0.04, 0.32, z); B(a, i ? 0.4 : 0.34, 0.08, 0.08, i ? skinD : skin, (i ? 0.4 : 0.34) / 2, 0, 0); return a; });
+  } else if (kind === 'bloater') {
+    m.legs = [-0.1, 0.1].map(z => { const l = pivot(b, 0, 0.14, z); B(l, 0.14, 0.16, 0.14, '#3a3020', 0, -0.07, 0); return l; });
+    m.belly = pivot(b, 0, 0.5, 0);
+    Ball(m.belly, 0.4, '#8fa848', 0, 0, 0);
+    Ball(m.belly, 0.07, '#e8f070', 0.22, 0.18, 0.28, { outline: false, mat: glow('#d8ea60') });
+    Ball(m.belly, 0.06, '#e8f070', -0.15, -0.1, 0.33, { outline: false, mat: glow('#d8ea60') });
+    Ball(m.belly, 0.08, '#e8f070', 0.3, -0.12, -0.2, { outline: false, mat: glow('#d8ea60') });
+    m.head = pivot(b, 0.04, 0.98, 0);
+    B(m.head, 0.18, 0.16, 0.18, '#8fa848', 0, 0, 0);
+    B(m.head, 0.03, 0.03, 0.04, C.eye, 0.095, 0.02, 0.04, { outline: false, mat: glow(C.eye) });
+    m.arms = [0.36, -0.36].map(z => { const a = pivot(b, 0.3, 0.55, z); B(a, 0.18, 0.08, 0.08, '#7a9640', 0.09, 0, 0); return a; });
+  } else if (kind === 'crawler') {
+    B(b, 0.44, 0.16, 0.26, '#5a5a6a', -0.04, 0.1, 0); B(b, 0.16, 0.08, 0.2, '#4a4a58', -0.32, 0.06, 0);
+    B(b, 0.1, 0.06, 0.27, '#88a07a', -0.02, 0.15, 0, { outline: false });
+    m.head = pivot(b, 0.24, 0.17, 0);
+    B(m.head, 0.2, 0.18, 0.2, '#88a07a', 0, 0, 0); B(m.head, 0.1, 0.05, 0.12, '#2a0a10', 0.06, -0.07, 0);
+    B(m.head, 0.03, 0.03, 0.05, C.eye, 0.105, 0.03, 0.05, { outline: false, mat: glow(C.eye) });
+    m.arms = [0.14, -0.14].map(z => { const a = pivot(b, 0.16, 0.1, z); B(a, 0.32, 0.07, 0.07, '#88a07a', 0.16, 0, 0); return a; });
+  } else { // the Gravekeeper
+    const coat = '#3a3248', coatD = '#262034', skin = '#a8b494';
+    m.legs = [-0.16, 0.16].map(z => { const l = pivot(b, 0, 0.62, z); B(l, 0.24, 0.62, 0.22, '#2e2a26', 0, -0.31, 0); B(l, 0.34, 0.1, 0.26, '#1a1614', 0.05, -0.6, 0); return l; });
+    m.torso = pivot(b, 0, 0.6, 0);
+    B(m.torso, 0.86, 0.95, 0.62, coat, 0, 0.5, 0); B(m.torso, 0.9, 0.14, 0.66, coatD, 0, 0.04, 0);
+    B(m.torso, 0.62, 0.3, 0.58, coat, -0.1, 1.05, 0);                    // the hump
+    m.head = pivot(m.torso, 0.3, 1.12, 0);
+    B(m.head, 0.4, 0.38, 0.38, skin, 0, 0, 0); B(m.head, 0.41, 0.08, 0.39, '#7a8a6c', 0, 0.16, 0);
+    for (let i = 0; i < 4; i++) B(m.head, 0.03, 0.06, 0.03, '#4a3040', 0.2, 0.06, -0.12 + i * 0.08, { outline: false, mat: glow('#4a3040') });
+    B(m.head, 0.04, 0.07, 0.08, C.eye, 0.205, -0.02, 0.09, { outline: false, mat: glow(C.eye) });
+    B(m.head, 0.22, 0.08, 0.26, '#7a8a6c', 0.12, -0.17, 0);
+    const lan = pivot(m.torso, -0.46, 0.2, 0.2);
+    B(lan, 0.14, 0.2, 0.14, '#6a5a3a', 0, 0, 0); B(lan, 0.1, 0.14, 0.15, '#ffcc66', 0, 0, 0, { outline: false, mat: glow('#ffcc66') });
+    const ll = new THREE.PointLight('#ffb050', 3, 5, 1); lan.add(ll);
+    m.arm = pivot(m.torso, 0.36, 0.68, 0.36);
+    B(m.arm, 0.5, 0.16, 0.16, coat, 0.25, 0, 0);
+    m.shovel = pivot(m.torso, 0.5, 0.5, 0.42);
+    B(m.shovel, 1.3, 0.07, 0.07, '#6a4a2a', 0.45, 0, 0);
+    B(m.shovel, 0.3, 0.36, 0.05, '#8c96a4', 1.2, 0, 0); B(m.shovel, 0.06, 0.36, 0.06, '#b8c0cc', 1.06, 0, 0, { outline: false });
   }
-  // the big low moon, its halo in bands
-  const mx = 360 - Math.round(cam * 0.03), my = 82;
-  for (let r = 3; r >= 1; r--) { ctx.globalAlpha = 0.05; pblob(ctx, mx, my, 40 + r * 12, 40 + r * 12, '#b8c8ff'); }
-  ctx.globalAlpha = 1;
-  pblob(ctx, mx, my, 40, 40, '#e6ead2'); pblob(ctx, mx + 6, my + 5, 34, 34, '#d6dcc4');
-  pblob(ctx, mx - 12, my - 10, 7, 6, '#c4caaf'); pblob(ctx, mx + 14, my + 4, 9, 8, '#c4caaf');
-  pblob(ctx, mx - 4, my + 18, 5, 4, '#c4caaf'); pblob(ctx, mx + 20, my - 16, 4, 3, '#c4caaf');
+  m.mats = MATS; MATS = null;
+  m.shadow = blobShadow();
+  world3.add(g); return m;
 }
-function drawHills(cam) {
-  for (let x = 0; x < W; x += 2) {
-    const wx = x + cam * 0.15;
-    const h = 26 + Math.sin(wx * 0.011) * 14 + Math.sin(wx * 0.027 + 2) * 7;
-    R(ctx, x, 150 - h, 2, h + 20, '#1c1a36');
+function poseZombie(m, e) {
+  const d = KINDS[e.kind];
+  m.g.position.set(toX(e.x), toY(e.y), toZ(e.z));
+  m.g.scale.x = e.face < 0 ? -1 : 1;
+  m.g.visible = true; m.b.rotation.set(0, 0, 0); m.b.position.y = 0;
+  let lie = 0;
+  if (e.st === 'down') lie = 1;
+  if (e.st === 'dead') { lie = 1; m.g.visible = e.kind !== 'bloater' && ((e.t * 12) | 0) % 2 === 0; }
+  if (e.st === 'getup') lie = 1 - e.t / 0.4;
+  if (d.boss) { posBoss(m, e); return; }
+  if (e.st === 'air') { m.b.rotation.z = 1.2 + e.t * 9; m.b.position.y = 0.2; }
+  else if (lie) { m.b.rotation.z = (e.kind === 'crawler' ? 0.1 : 1.45) * lie; m.b.position.y = 0.1 * lie; }
+  if (e.st === 'enter') m.g.position.y = -(1 - Math.min(1, e.t / 0.8)) * (d.low ? 0.4 : 1.1);
+  const walk = e.st === 'walk' || e.kind === 'runner' && e.st === 'attack';
+  const sp = e.kind === 'runner' ? (e.st === 'attack' ? 20 : 14) : e.kind === 'bloater' ? 4 : 5;
+  const sw = walk ? Math.sin(e.anim * sp) * (e.kind === 'runner' ? 0.9 : 0.35) : 0;
+  if (m.legs) { m.legs[0].rotation.z = sw; m.legs[1].rotation.z = -sw; }
+  let armA = 0.3 + Math.sin(e.anim * 3) * 0.06, reach = 0;
+  if (e.st === 'windup') { armA = 1.2; reach = -0.04; }
+  if (e.st === 'attack') { armA = -0.05; reach = 0.08; }
+  if (e.kind === 'shambler') {
+    m.torso.rotation.z = e.st === 'hurt' ? 0.25 : -0.32;
+    m.arms[0].rotation.z = armA; m.arms[1].rotation.z = armA - 0.15;
+    m.arms.forEach(a => { a.position.x = 0.04 + reach; });
+    m.head.rotation.z = Math.sin(e.anim * 1.7) * 0.12;
+  } else if (e.kind === 'runner') {
+    m.torso.rotation.z = e.st === 'hurt' ? 0.2 : e.st === 'attack' ? -0.8 : e.st === 'windup' ? -0.9 : -0.55;
+    if (e.st === 'attack') { m.arms[0].rotation.z = 0.6; m.arms[1].rotation.z = 0.5; m.legs[0].rotation.z = 1.0; m.legs[1].rotation.z = -1.0; }
+    else { m.arms[0].rotation.z = -1.4 + sw * 0.8; m.arms[1].rotation.z = -1.4 - sw * 0.8; }
+    if (e.st === 'windup') m.g.position.x += Math.sin(e.t * 60) * 0.03;
+  } else if (e.kind === 'bloater') {
+    const sw2 = e.hp <= 2 ? 1 + Math.abs(Math.sin(e.anim * 12)) * 0.08 : 1;
+    m.belly.scale.setScalar(sw2);
+    m.belly.rotation.z = e.st === 'windup' ? 0.25 : e.st === 'attack' ? -0.3 : Math.sin(e.anim * 4) * 0.05;
+    m.belly.position.x = e.st === 'attack' ? 0.12 : 0;
+    m.arms.forEach(a => { a.rotation.z = e.st === 'windup' ? 0.9 : 0.1; });
+  } else if (e.kind === 'crawler') {
+    const s = walk ? Math.sin(e.anim * 6) * 0.5 : 0;
+    m.arms[0].rotation.z = (e.st === 'windup' ? 0.6 : e.st === 'attack' ? -0.1 : 0.1) + s;
+    m.arms[1].rotation.z = (e.st === 'windup' ? 0.6 : e.st === 'attack' ? -0.1 : 0.1) - s;
+    m.arms.forEach(a => { a.position.x = 0.16 + (e.st === 'attack' ? 0.12 : 0); });
   }
-  for (let x = 0; x < W; x += 2) {
-    const wx = x + cam * 0.28;
-    const h = 12 + Math.sin(wx * 0.017 + 1) * 8 + Math.sin(wx * 0.05) * 3;
-    R(ctx, x, 158 - h, 2, h + 12, '#16152c');
-  }
+  const warn = e.st === 'windup' && e.t > d.windup() - 0.18 && ((e.t * 20) | 0) % 2 === 0;
+  flashMats(m.mats, e.flash > 0 ? 1 : warn ? 0.6 : 0, warn && !(e.flash > 0) ? '#ff5040' : '#ffffff');
+  m.shadow.visible = m.g.visible && e.st !== 'enter';
+  placeShadow(m.shadow, e.x, e.z, d.shadow, e.y);
 }
-function deadTree(x, y, s, c, seedN) {
-  pline(ctx, x, y, x + s * 0.1, y - 40 * s, c, 3);
-  const br = (x0, y0, a, len, d, n) => {
-    if (d <= 0 || len < 3) return;
-    const x1 = x0 + Math.cos(a) * len, y1 = y0 + Math.sin(a) * len;
-    pline(ctx, x0, y0, x1, y1, c, d > 2 ? 2 : 1);
-    br(x1, y1, a - 0.5 - hash(n) * 0.3, len * 0.7, d - 1, n * 1.7 + 1);
-    br(x1, y1, a + 0.4 + hash(n + 3) * 0.3, len * 0.65, d - 1, n * 2.3 + 2);
+function posBoss(m, e) {
+  const charge = e.move === 'charge' && (e.st === 'windup' || e.st === 'attack');
+  const w = e.st === 'walk' ? Math.sin(e.anim * 3) * 0.3 : 0;
+  m.legs[0].rotation.z = w; m.legs[1].rotation.z = -w;
+  m.torso.rotation.z = charge ? -0.45 : e.st === 'hurt' ? 0.15 : -0.1;
+  let a = 0.55;
+  if (e.st === 'windup' && e.move === 'slam') a = -2.3;
+  else if (e.st === 'attack' && e.move === 'slam') a = 0.45;
+  else if (charge) a = 0.1;
+  m.shovel.rotation.z = -a; m.arm.rotation.z = -a * 0.7;
+  if (charge && e.st === 'windup') m.g.position.x += Math.sin(e.t * 70) * 0.04;
+  if (e.st === 'dying') { m.g.position.y = -e.t * 0.5; m.b.rotation.z = -e.t * 0.5; }
+  if (e.st === 'dead') { m.b.rotation.z = -1.45; m.g.position.y = -0.6; m.g.visible = e.t < 1; }
+  const fl = e.flash > 0 || e.st === 'dying' && ((e.t * 10) | 0) % 2 === 0;
+  flashMats(m.mats, fl ? 1 : 0);
+  m.shadow.visible = m.g.visible;
+  placeShadow(m.shadow, e.x, e.z, KINDS[e.kind].shadow, 0);
+}
+
+// ---- Props and pickups ----
+function buildProp(kind) {
+  MATS = [];
+  const g = new THREE.Group(), m = { g };
+  if (kind === 'crate') {
+    B(g, 0.6, 0.5, 0.5, '#7a5232', 0, 0.25, 0);
+    B(g, 0.62, 0.07, 0.52, '#5a3a20', 0, 0.48, 0, { outline: false }); B(g, 0.62, 0.07, 0.52, '#5a3a20', 0, 0.02, 0, { outline: false });
+    const brace = B(g, 0.7, 0.06, 0.52, '#5a3a20', 0, 0.25, 0, { outline: false }); brace.rotation.z = 0.68;
+  } else if (kind === 'stone') {
+    B(g, 0.46, 0.55, 0.16, '#7a8494', 0, 0.28, 0);
+    Ball(g, 0.23, '#7a8494', 0, 0.55, 0, { outline: false }).scale.set(1, 0.45, 0.35);
+    B(g, 0.05, 0.28, 0.17, '#4a5262', 0, 0.36, 0, { outline: false }); B(g, 0.2, 0.05, 0.17, '#4a5262', 0, 0.41, 0, { outline: false });
+    B(g, 0.5, 0.08, 0.2, '#4a6a3a', 0, 0.04, 0, { outline: false });
+  } else if (kind === 'bread') {
+    B(g, 0.36, 0.16, 0.2, '#d89a4a', 0, 0.1, 0); B(g, 0.3, 0.06, 0.16, '#e8b868', 0, 0.2, 0, { outline: false });
+  } else if (kind === 'meat') {
+    Ball(g, 0.16, '#a8502a', -0.04, 0.15, 0); B(g, 0.22, 0.06, 0.06, '#f0e8d8', 0.16, 0.14, 0); Ball(g, 0.05, '#f0e8d8', 0.28, 0.14, 0);
+  } else {
+    Ball(g, 0.17, '#a88a4a', 0, 0.17, 0); B(g, 0.12, 0.06, 0.12, '#5a3a1a', 0, 0.34, 0);
+    B(g, 0.06, 0.06, 0.02, '#ffd84a', 0.06, 0.2, 0.16, { outline: false, mat: glow('#ffd84a') });
+  }
+  m.mats = MATS; MATS = null;
+  m.shadow = blobShadow();
+  world3.add(g); return m;
+}
+
+// ---- The world: ground, graves, fence, trees, chapels, hills, moon, lamps ----
+function groundTex() {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d');
+  g.fillStyle = '#26303a'; g.fillRect(0, 0, 256, 64);
+  for (let i = 0; i < 1400; i++) {
+    const x = Math.floor(hash(i * 1.7) * 256), y = Math.floor(hash(i * 3.3) * 64), h = hash(i * 7.1);
+    g.fillStyle = h > 0.7 ? '#334a38' : h > 0.4 ? '#1e262e' : '#2e3842'; g.fillRect(x, y, h > 0.9 ? 2 : 1, 1);
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+function buildWorld() {
+  const len = toX(STAGE_END) + 60;
+  const gt = groundTex(); gt.repeat.set(len / 8, 6);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(len, 48), new THREE.MeshLambertMaterial({ map: gt }));
+  ground.rotation.x = -Math.PI / 2; ground.position.set(len / 2 - 30, 0, -14); world3.add(ground);
+  const pt = groundTex(); pt.repeat.set(len / 6, 1);
+  const path = new THREE.Mesh(new THREE.PlaneGeometry(len, 2.8), new THREE.MeshLambertMaterial({ map: pt, color: '#a8b0c0' }));
+  path.rotation.x = -Math.PI / 2; path.position.set(len / 2 - 30, 0.004, toZ(218)); world3.add(path);
+  const stoneMat = lam('#4a5262'), stoneD = lam('#3a4150'), dark = lam('#141220'), moss = lam('#2e4632');
+  // gravestones behind the strip
+  for (let i = -4; i < STAGE_END / 52 + 4; i++) {
+    if (hash(i * 5.3) < 0.2) continue;
+    const x = toX(i * 52 + hash(i) * 26), z = toZ(166) - hash(i * 2.1) * 1.6, t = hash(i * 9.7);
+    const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = (hash(i * 4.4) - 0.5) * 0.5; g.rotation.z = (hash(i * 6.6) - 0.5) * 0.16;
+    if (t < 0.45) { B(g, 0.44, 0.52, 0.14, null, 0, 0.26, 0, { mat: stoneMat }); B(g, 0.44, 0.1, 0.15, null, 0, 0.55, 0, { mat: stoneD }); }
+    else if (t < 0.75) { B(g, 0.1, 0.7, 0.1, null, 0, 0.35, 0, { mat: stoneMat }); B(g, 0.4, 0.1, 0.1, null, 0, 0.52, 0, { mat: stoneMat }); }
+    else { B(g, 0.6, 0.26, 0.4, null, 0, 0.13, 0, { mat: stoneD }); B(g, 0.3, 0.16, 0.3, null, 0, 0.34, 0, { mat: stoneMat }); }
+    B(g, 0.5, 0.05, 0.3, null, 0, 0.02, 0.1, { mat: moss, outline: false });
+    world3.add(g);
+  }
+  // the iron fence
+  const n = Math.ceil(len / 0.26);
+  const posts = new THREE.InstancedMesh(boxGeo(0.05, 0.95, 0.05), dark, n), mtx = new THREE.Matrix4();
+  for (let i = 0; i < n; i++) { mtx.makeTranslation(-30 + i * 0.26, hash(i * 0.31) < 0.05 ? -2 : 0.48, -6.2); posts.setMatrixAt(i, mtx); }
+  world3.add(posts);
+  for (const y of [0.3, 0.8]) { const rail = new THREE.Mesh(boxGeo(len, 0.05, 0.05), dark); rail.position.set(len / 2 - 30, y, -6.2); world3.add(rail); }
+  // dead trees, chapels and crosses beyond the fence
+  const treeMat = lam('#161428');
+  const branch = (parent, len2, th, depth, seedN) => {
+    const p2 = pivot(parent, 0, 0, 0);
+    const m = new THREE.Mesh(boxGeo(th, len2, th), treeMat); m.position.y = len2 / 2; p2.add(m);
+    if (depth <= 0) return p2;
+    const top = pivot(p2, 0, len2, 0);
+    const a = branch(top, len2 * 0.68, th * 0.7, depth - 1, seedN * 1.7 + 1); a.rotation.z = 0.5 + hash(seedN) * 0.4; a.rotation.y = hash(seedN + 2) * 2;
+    const b2 = branch(top, len2 * 0.62, th * 0.7, depth - 1, seedN * 2.3 + 2); b2.rotation.z = -0.5 - hash(seedN + 3) * 0.4; b2.rotation.y = hash(seedN + 5) * 2;
+    return p2;
   };
-  br(x + s * 0.1, y - 40 * s, -Math.PI / 2 - 0.2, 14 * s, 4, seedN);
-  br(x, y - 24 * s, -Math.PI / 2 + 0.9, 10 * s, 3, seedN + 5);
-}
-function drawMidLayer(cam) { // churches, mausoleums and dead trees in silhouette
-  const off = cam * 0.45, c = '#110f22';
-  for (let i = Math.floor(off / 130) - 1; i < Math.floor((off + W) / 130) + 2; i++) {
-    const x = i * 130 - off + hash(i) * 50, kind = hash(i * 7.7);
-    if (kind < 0.4) deadTree(x, 168, 0.9 + hash(i * 3) * 0.5, c, i);
-    else if (kind < 0.6) { R(ctx, x - 14, 128, 28, 40, c); R(ctx, x - 17, 124, 34, 5, c); for (let k = 0; k < 4; k++) R(ctx, x - 12 + k * 7, 118 - k % 2, 3, 6, c); R(ctx, x - 1, 108, 2, 12, c); R(ctx, x - 4, 112, 8, 2, c); }
-    else if (kind < 0.72) { // a chapel with a lit window
-      R(ctx, x - 20, 120, 40, 48, c); pline(ctx, x - 22, 121, x, 100, c, 3); pline(ctx, x + 22, 121, x, 100, c, 3);
-      R(ctx, x + 8, 84, 10, 40, c); pline(ctx, x + 6, 86, x + 13, 70, c, 2); pline(ctx, x + 20, 86, x + 13, 70, c, 2);
-      R(ctx, x - 6, 132, 5, 8, '#4a3a2a'); R(ctx, x - 5, 133, 3, 6, '#e0a050');
-    } else if (kind < 0.85) { R(ctx, x - 1, 140, 3, 28, c); R(ctx, x - 7, 148, 15, 3, c); }
+  for (let i = -2; i < len / 4; i++) {
+    const x = -20 + i * 4 + hash(i) * 2.5, k = hash(i * 7.7), z = -9 - hash(i * 3.1) * 10;
+    if (k < 0.45) { const t = branch(world3, 1.6 + hash(i * 2) * 1.2, 0.16, 3, i + 1); t.position.set(x, 0, z); t.rotation.y = hash(i) * 3; }
+    else if (k < 0.55) {
+      const g = pivot(world3, x, 0, z - 6);
+      B(g, 3, 3, 2.4, null, 0, 1.5, 0, { mat: treeMat, outline: false });
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(2.2, 1.6, 4), treeMat); roof.position.y = 3.8; roof.rotation.y = Math.PI / 4; g.add(roof);
+      B(g, 0.8, 3.5, 0.8, null, 1.1, 2.5, 0, { mat: treeMat, outline: false });
+      const sp = new THREE.Mesh(new THREE.ConeGeometry(0.6, 1.6, 4), treeMat); sp.position.set(1.1, 5, 0); g.add(sp);
+      B(g, 0.35, 0.6, 0.05, '#e0a050', -0.5, 1.6, 1.22, { mat: glow('#e0a050'), outline: false });
+    } else if (k < 0.68) { const g = pivot(world3, x, 0, z); B(g, 0.14, 1.4, 0.14, null, 0, 0.7, 0, { mat: treeMat, outline: false }); B(g, 0.7, 0.14, 0.14, null, 0, 1.05, 0, { mat: treeMat, outline: false }); }
+  }
+  const hillMat = lam('#1c1a36');
+  for (let i = -2; i < len / 16 + 2; i++) {
+    const h = new THREE.Mesh(new THREE.ConeGeometry(14 + hash(i) * 8, 6 + hash(i * 3) * 6, 6), hillMat);
+    h.position.set(-20 + i * 16, 0, -42 - hash(i * 2) * 12); h.rotation.y = hash(i * 5); world3.add(h);
+  }
+  // the gate at the start and the mausoleum at the end
+  const gateMat = lam('#3a3e4c');
+  for (const dx of [-0.2, 1.8]) { B(world3, 0.4, 1.8, 0.4, null, toX(30) + dx, 0.9, toZ(168), { mat: gateMat }); B(world3, 0.52, 0.16, 0.52, null, toX(30) + dx, 1.86, toZ(168), { mat: gateMat }); }
+  for (let k = 0; k < 6; k++) B(world3, 0.05, 1.5, 0.05, null, toX(30) + k * 0.3, 0.75, toZ(168), { mat: dark, outline: false });
+  const mz = pivot(world3, toX(STAGE_END - 60), 0, toZ(162) - 1.5);
+  B(mz, 4, 2.6, 2.2, null, 0, 1.3, 0, { mat: lam('#2e3240') });
+  const mroof = new THREE.Mesh(new THREE.ConeGeometry(3.1, 1.2, 4), gateMat); mroof.position.y = 3.2; mroof.rotation.y = Math.PI / 4; mroof.scale.z = 0.7; mz.add(mroof);
+  for (let k = 0; k < 4; k++) B(mz, 0.3, 2.4, 0.3, null, -1.6 + k * 1.07, 1.2, 1.2, { mat: gateMat });
+  B(mz, 1, 1.7, 0.1, null, 0, 0.85, 1.12, { mat: glow('#07060f'), outline: false });
+  // lamp posts with warm light: the only warm light in the graveyard
+  for (let lx = 300; lx < STAGE_END; lx += 620) {
+    const g = pivot(world3, toX(lx), 0, toZ(168));
+    B(g, 0.08, 2.2, 0.08, null, 0, 1.1, 0, { mat: dark });
+    B(g, 0.24, 0.26, 0.24, null, 0, 2.3, 0, { mat: lam('#2a2420') });
+    B(g, 0.16, 0.18, 0.25, '#ffcc66', 0, 2.3, 0, { mat: glow('#ffcc66'), outline: false });
+    const l = new THREE.PointLight('#ffb050', 4, 7, 1); l.position.y = 2.2; g.add(l);
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_TEX, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending }));
+    halo.position.y = 2.3; halo.scale.set(2.4, 2.4, 1); g.add(halo);
   }
 }
-function drawFence(cam) {
-  const off = cam * 0.75, c = '#0c0b18';
-  R(ctx, 0, 152, W, 2, c); R(ctx, 0, 162, W, 2, c);
-  for (let x = -(off % 7); x < W; x += 7) {
-    const wx = Math.floor((x + off) / 7);
-    if (hash(wx * 0.31) < 0.06) continue; // a missing bar
-    R(ctx, x, 146, 2, 22, c); R(ctx, x - 1, 145, 4, 2, c); R(ctx, x, 143, 2, 2, c);
+// The sky follows the camera: a big low moon with a halo, and stars.
+const sky = new THREE.Group(); world3.add(sky);
+{
+  const moon = new THREE.Mesh(new THREE.IcosahedronGeometry(7, 2), new THREE.MeshBasicMaterial({ color: '#e6ead2', fog: false }));
+  moon.position.set(20, 15, -95); sky.add(moon);
+  for (const [x, y, r] of [[-2.5, 2, 1.4], [3, -1, 1.8], [-1, -3.5, 1], [4, 3.5, 0.8]]) {
+    const c = new THREE.Mesh(new THREE.CircleGeometry(r, 8), new THREE.MeshBasicMaterial({ color: '#c4caaf', fog: false }));
+    c.position.set(20 + x, 15 + y, -87.9); sky.add(c);
+  }
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex('rgba(184,200,255,0.55)', 'rgba(184,200,255,0)'), fog: false, transparent: true, depthWrite: false }));
+  halo.position.set(20, 15, -96); halo.scale.set(48, 48, 1); sky.add(halo);
+  const sp = [];
+  for (let i = 0; i < 260; i++) sp.push((hash(i * 2.3) - 0.5) * 300, 8 + hash(i * 4.1) * 70, -110 - hash(i * 6.7) * 20);
+  const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
+  sky.add(new THREE.Points(sg, new THREE.PointsMaterial({ color: '#c8c8f0', size: 1.5, sizeAttenuation: false, fog: false })));
+}
+buildWorld();
+
+// ---- Effects: ichor and debris, poison, shockwaves, the sword's trail, the ground fog ----
+const MAX_PARTS = 500;
+const partMesh = new THREE.InstancedMesh(boxGeo(0.06, 0.06, 0.06), new THREE.MeshBasicMaterial({ color: '#ffffff' }), MAX_PARTS);
+partMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); world3.add(partMesh);
+const tmpM = new THREE.Matrix4(), tmpC = new THREE.Color();
+const CLOUD_MAT = [new THREE.MeshBasicMaterial({ color: '#8acb3a', transparent: true, depthWrite: false }), new THREE.MeshBasicMaterial({ color: '#7a4a9a', transparent: true, depthWrite: false })];
+const RING_GEO = new THREE.RingGeometry(0.85, 1, 24);
+const TRAIL_N = 40;
+const trailGeo = new THREE.BufferGeometry();
+trailGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRAIL_N * 2 * 3), 3));
+trailGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(TRAIL_N * 2 * 3), 3));
+{ const idx = []; for (let i = 0; i < TRAIL_N - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } trailGeo.setIndex(idx); }
+const trailMesh = new THREE.Mesh(trailGeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false, fog: false }));
+trailMesh.frustumCulled = false; world3.add(trailMesh);
+const fogSprites = [];
+
+// ---- Each frame: make what is missing, pose what is there, drop what is gone ----
+const models = new Map();
+let frameNo = 0;
+function modelFor(obj, make) {
+  let m = models.get(obj);
+  if (!m) { m = make(); models.set(obj, m); }
+  m.seen = frameNo; return m;
+}
+function dropUnseen() {
+  for (const [k, m] of models) {
+    if (m.seen === frameNo) continue;
+    world3.remove(m.g); if (m.shadow) world3.remove(m.shadow); if (m.extra) m.extra.forEach(x => world3.remove(x));
+    models.delete(k);
   }
 }
-function drawLamp(x, y) {
-  for (let r = 4; r >= 1; r--) { ctx.globalAlpha = 0.045; pblob(ctx, x, y, 10 + r * 10, 8 + r * 8, '#ffb050'); }
-  ctx.globalAlpha = 1;
-  R(ctx, x - 1, y, 3, 172 - y, '#141220'); R(ctx, x - 4, y - 2, 9, 2, '#141220');
-  R(ctx, x - 3, y - 9, 7, 7, '#2a2420'); R(ctx, x - 2, y - 8, 5, 5, '#ffcc66'); R(ctx, x - 1, y - 7, 2, 2, '#fff0c0');
-  R(ctx, x - 4, y - 11, 9, 2, '#141220');
-}
-function drawGround(cam) {
-  R(ctx, 0, GROUND_TOP, W, H - GROUND_TOP, '#232c30');
-  R(ctx, 0, GROUND_TOP, W, 3, '#2e4632');
-  R(ctx, 0, 196, W, 44, '#28323a');                         // the worn path through the middle
-  for (let x = -(cam % 6); x < W; x += 6) {
-    const wx = Math.floor((x + cam) / 6);
-    const h = hash(wx * 0.7);
-    if (h > 0.3) R(ctx, x, GROUND_TOP - 1 - (h > 0.8 ? 2 : 0), 1, 2 + (h > 0.8 ? 2 : 0), '#3a5a3a'); // grass tufts
-    for (let k = 0; k < 3; k++) {
-      const yy = 172 + Math.floor(hash(wx * 1.3 + k * 9.1) * 96);
-      const c = hash(wx + k) > 0.6 ? '#2f3c34' : '#1c2428';
-      R(ctx, x + Math.floor(hash(wx + k * 3) * 5), yy, hash(wx * k) > 0.7 ? 2 : 1, 1, c);
-    }
+function syncFx(view) {
+  const parts = view.parts || [];
+  let n = 0;
+  for (const q of parts) {
+    if (n >= MAX_PARTS) break;
+    const s = q.s * 0.9;
+    tmpM.makeScale(s, s, s).setPosition(toX(q.x), toY(q.y) + 0.03, toZ(q.z));
+    partMesh.setMatrixAt(n, tmpM); partMesh.setColorAt(n, tmpC.set(q.c)); n++;
   }
-  // gravestones at the back of the strip, scenery only
-  for (let i = Math.floor(cam / 52) - 1; i < Math.floor((cam + W) / 52) + 2; i++) {
-    if (hash(i * 5.3) < 0.25) continue;
-    const x = Math.round(i * 52 - cam + hash(i) * 26), y = 172 + Math.floor(hash(i * 2.1) * 6), t = hash(i * 9.7);
-    const c = '#3e4554', l = '#505a6a';
-    if (t < 0.45) { R(ctx, x - 6, y - 14, 12, 14, OUTLINE); R(ctx, x - 5, y - 15, 10, 15, c); R(ctx, x - 4, y - 16, 8, 1, c); R(ctx, x - 5, y - 15, 2, 15, l); R(ctx, x - 2, y - 11, 4, 1, '#2a303c'); R(ctx, x - 2, y - 8, 4, 1, '#2a303c'); }
-    else if (t < 0.75) { R(ctx, x - 1, y - 18, 3, 18, c); R(ctx, x - 5, y - 14, 11, 3, c); R(ctx, x - 1, y - 18, 1, 18, l); }
-    else { R(ctx, x - 7, y - 8, 14, 8, c); R(ctx, x - 7, y - 8, 14, 2, l); R(ctx, x - 4, y - 12, 8, 4, c); }
-    if (t > 0.3) R(ctx, x - 5, y - 1, 10, 2, '#2e4632');
-  }
-  // the gate at the start, the mausoleum at the end
-  const gx = 30 - cam;
-  if (gx > -60 && gx < W + 60) { for (const dx of [-14, 44]) { R(ctx, gx + dx, 120, 12, 52, '#3a3e4c'); R(ctx, gx + dx - 2, 116, 16, 5, '#4a5060'); R(ctx, gx + dx + 2, 108, 8, 8, '#3a3e4c'); } pline(ctx, gx - 2, 124, gx + 44, 124, '#141220', 2); for (let k = 0; k < 6; k++) R(ctx, gx + 2 + k * 7, 124, 2, 46, '#141220'); }
-  const mx = STAGE_END - 110 - cam;
-  if (mx > -120 && mx < W + 120) {
-    R(ctx, mx, 100, 110, 72, '#2e3240'); R(ctx, mx - 6, 94, 122, 8, '#3a3e4c'); pline(ctx, mx - 6, 94, mx + 55, 70, '#3a3e4c', 4); pline(ctx, mx + 116, 94, mx + 55, 70, '#3a3e4c', 4);
-    for (let k = 0; k < 4; k++) R(ctx, mx + 8 + k * 28, 102, 8, 70, '#3a3e4c');
-    R(ctx, mx + 40, 120, 30, 52, '#07060f'); R(ctx, mx + 52, 80, 6, 12, '#3a3e4c'); R(ctx, mx + 48, 84, 14, 4, '#3a3e4c');
-  }
-}
-function drawFog(front) {
-  for (const f of state.fog) {
-    if (f.front !== front) continue;
-    ctx.globalAlpha = front ? 0.11 : 0.09;
-    pblob(ctx, f.x + f.px, f.y + f.py, f.r, Math.round(f.r * 0.35), '#b4c4e0');
-    pblob(ctx, f.x + f.px + f.r * 0.4, f.y + f.py - 2, Math.round(f.r * 0.6), Math.round(f.r * 0.25), '#c8d4ec');
-  }
-  ctx.globalAlpha = 1;
-}
-function shadow(x, z, r, y) {
-  const k = Math.max(0.4, 1 - y / 80);
-  ctx.globalAlpha = 0.5; pblob(ctx, x, z, Math.round(r * k), Math.max(1, Math.round(r * 0.3 * k)), '#05040c'); ctx.globalAlpha = 1;
-}
-function drawTrail(cam) {
-  const tr = p.trail;
-  for (let i = 1; i < tr.length; i++) {
-    const a = tr[i - 1], b = tr[i];
-    if (Math.hypot(b.x - a.x, b.y - a.y) > 40) continue;
-    ctx.globalAlpha = Math.min(1, b.life / 0.14);
-    pline(ctx, a.x - cam, a.y, b.x - cam, b.y, '#a8d8ff', 3);
-    pline(ctx, a.x - cam, a.y, b.x - cam, b.y, '#ffffff', 1);
-  }
-  ctx.globalAlpha = 1;
-}
-function drawWorld() {
-  const cam = Math.round(state.cam);
-  const sh = state.shake > 0 ? Math.round((rngDraw() * 2 - 1) * state.shake) : 0;
-  ctx.save(); ctx.translate(sh, 0);
-  drawSky(cam); drawHills(cam); drawMidLayer(cam); drawFence(cam);
-  for (let lx = 300; lx < STAGE_END; lx += 620) if (lx - cam > -40 && lx - cam < W + 40) drawLamp(lx - cam, 132);
-  drawGround(cam);
-  drawFog(false);
-  // poison clouds on the ground
-  for (const c of state.clouds) {
+  partMesh.count = n; partMesh.instanceMatrix.needsUpdate = true; if (partMesh.instanceColor) partMesh.instanceColor.needsUpdate = true;
+  for (const c of view.clouds || []) {
+    const m = modelFor(c, () => {
+      const g = new THREE.Group(); const balls = [];
+      for (let i = 0; i < 6; i++) { const b = new THREE.Mesh(ballGeo(1), CLOUD_MAT[i % 2].clone()); g.add(b); balls.push(b); }
+      world3.add(g); return { g, balls };
+    });
+    m.g.position.set(toX(c.x), 0.25, toZ(c.z));
     const k = 1 - c.t / c.life;
-    for (let i = 0; i < 6; i++) {
-      const a = i * 1.05 + c.t * 0.8, r = c.r * (0.5 + 0.3 * Math.sin(c.t * 3 + i));
-      ctx.globalAlpha = 0.22 * k;
-      pblob(ctx, c.x - cam + Math.cos(a) * c.r * 0.45, c.z + Math.sin(a) * c.r * 0.2 - 6, Math.round(r * 0.6), Math.round(r * 0.3), i % 2 ? '#8acb3a' : '#7a4a9a');
-    }
-    ctx.globalAlpha = 1;
+    m.balls.forEach((b, i) => {
+      const a = i * 1.05 + c.t * 0.8, r = c.r * PX * (0.5 + 0.3 * Math.sin(c.t * 3 + i));
+      b.position.set(Math.cos(a) * c.r * PX * 0.5, 0.15 + Math.sin(c.t * 2 + i) * 0.1, Math.sin(a) * c.r * PZ * 0.3);
+      b.scale.set(r, r * 0.5, r * 0.8); b.material.opacity = 0.3 * k;
+    });
   }
-  for (const w of state.waveFx) {
-    const r = Math.round(10 + w.t * 120);
-    ctx.globalAlpha = 1 - w.t / 0.5;
-    pblob(ctx, w.x - cam, w.z, r, Math.round(r * 0.3), w.holy ? '#e8f0ff' : '#6a6a70');
-    pblob(ctx, w.x - cam, w.z, Math.max(1, r - 3), Math.max(1, Math.round(r * 0.3) - 1), '#232c30');
-    ctx.globalAlpha = 1;
+  for (const w of view.waveFx || []) {
+    const m = modelFor(w, () => { const g = new THREE.Mesh(RING_GEO, new THREE.MeshBasicMaterial({ color: w.holy ? '#e8f0ff' : '#8a8a90', transparent: true, depthWrite: false, side: THREE.DoubleSide })); g.rotation.x = -Math.PI / 2; world3.add(g); return { g }; });
+    const r = (10 + w.t * 120) * PX;
+    m.g.position.set(toX(w.x), 0.03, toZ(w.z)); m.g.scale.set(r, r * PX / PZ * 1.2, 1); m.g.material.opacity = 1 - w.t / 0.5;
   }
-  // everything that stands on the strip, back to front
-  const things = [];
-  for (const o of state.props) if (o.hp > 0) things.push({ z: o.z, f: () => { shadow(o.x - cam, o.z, 10, 0); sprite(g => drawProp(g, o), o.x - cam + (o.shake > 0 ? (rngDraw() > 0.5 ? 1 : -1) : 0), o.z, false, { flash: o.flash > 0 }); } });
-  for (const k of state.pickups) things.push({ z: k.z, f: () => { const b = Math.round(Math.sin(k.t * 5) * 1.5) - 2; shadow(k.x - cam, k.z, 6, 4); sprite(g => drawPickup(g, k), k.x - cam, k.z + b, false); } });
-  for (const e of state.enemies) things.push({ z: e.z, f: () => { const d = KINDS[e.kind]; if (e.st !== 'enter') shadow(e.x - cam, e.z, d.shadow, e.y); else pblob(ctx, e.x - cam, e.z, d.low ? 12 : 9, 3, '#3a3030'); drawEnemy(e, e.x - cam, e.z - e.y); } });
-  things.push({ z: p.z + 0.1, f: () => {
-    shadow(p.x - cam, p.z, 8, p.y);
-    const blink = p.inv > 0 && p.st !== 'down' && ((state.t * 15) | 0) % 2 === 0;
-    if (!blink) sprite(g => drawHero(g, p), p.x - cam, p.z - p.y, p.face < 0, { flash: p.flash > 0 });
-  } });
-  things.sort((a, b) => a.z - b.z).forEach(t => t.f());
-  drawTrail(cam);
-  for (const q of state.parts) { ctx.globalAlpha = Math.min(1, q.life * 2); R(ctx, q.x - cam, q.z - q.y, q.s, q.s, q.c); }
-  ctx.globalAlpha = 1;
-  drawFog(true);
-  ctx.restore();
+  // the sword's white arc, from the samples updatePlayer keeps
+  const tr = view.trail || [], pos = trailGeo.attributes.position.array, col = trailGeo.attributes.color.array;
+  const cnt = Math.min(TRAIL_N, tr.length);
+  for (let i = 0; i < cnt; i++) {
+    const t = tr[tr.length - cnt + i], k = Math.max(0, Math.min(1, t.life / 0.14));
+    const ix = t.bx + (t.x - t.bx) * 0.35, ih = t.bh + (t.h - t.bh) * 0.35;
+    pos.set([toX(ix), toY(ih), toZ(t.z) + 0.2, toX(t.x), toY(t.h), toZ(t.z) + 0.2], i * 6);
+    col.set([0.25 * k, 0.45 * k, 0.6 * k, k, k, k], i * 6);
+  }
+  trailGeo.setDrawRange(0, Math.max(0, cnt - 1) * 6);
+  trailGeo.attributes.position.needsUpdate = true; trailGeo.attributes.color.needsUpdate = true;
+  // ground fog puffs
+  const fog = view.fog || [];
+  while (fogSprites.length < fog.length) {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: FOG_TEX, transparent: true, opacity: 0.14, depthWrite: false }));
+    world3.add(s); fogSprites.push(s);
+  }
+  fogSprites.forEach((s, i) => {
+    const f = fog[i]; s.visible = !!f; if (!f) return;
+    s.position.set(toX(view.cam + f.x + f.px), f.h, toZ(f.z + f.pz)); s.scale.set(f.r * PX * 3, f.r * PX * 1.1, 1);
+  });
 }
-let drawSeed = 7;
-function rngDraw() { drawSeed = (drawSeed * 16807) % 2147483647; return drawSeed / 2147483647; } // screen shake only
+// view: { cam, hero, enemies, props, pickups, parts, clouds, waveFx, trail, fog, shake, camera }
+function render3D(view) {
+  frameNo++;
+  if (view.hero) poseHero(modelFor(view.hero, buildHero), view.hero);
+  for (const e of view.enemies || []) poseZombie(modelFor(e, () => buildZombie(e.kind)), e);
+  for (const o of view.props || []) {
+    if (o.hp <= 0) continue;
+    const m = modelFor(o, () => buildProp(o.kind));
+    m.g.position.set(toX(o.x) + (o.shake > 0 ? Math.sin(o.shake * 90) * 0.04 : 0), 0, toZ(o.z));
+    flashMats(m.mats, o.flash > 0 ? 1 : 0); placeShadow(m.shadow, o.x, o.z, 11, 0);
+  }
+  for (const k of view.pickups || []) {
+    const m = modelFor(k, () => buildProp(k.kind));
+    m.g.position.set(toX(k.x), 0.08 + Math.sin(k.t * 5) * 0.05, toZ(k.z)); m.g.rotation.y = k.t * 2; placeShadow(m.shadow, k.x, k.z, 6, 4);
+  }
+  syncFx(view);
+  dropUnseen();
+  const cx = toX(view.cam + W / 2) + (view.shake ? Math.sin(state.t * 90) * view.shake * 0.02 : 0);
+  const cv = view.camera || { y: 3.1, z: 9.8, ly: 1.6, lz: -0.5 };
+  camera.position.set(cx, cv.y, cv.z); camera.lookAt(cx, cv.ly, cv.lz);
+  sky.position.x = cx * 0.92;
+  moonLight.position.set(cx + 8, 12, -6); moonLight.target.position.set(cx, 0, 0);
+  renderer.render(world3, camera);
+}
+function playView() {
+  return { cam: state.cam, hero: p, enemies: state.enemies, props: state.props, pickups: state.pickups, parts: state.parts,
+    clouds: state.clouds, waveFx: state.waveFx, trail: p.trail, fog: state.fog, shake: state.shake };
+}
+function project(x, y, z) { // world px to HUD px, for labels
+  const v = new THREE.Vector3(toX(x), toY(y), toZ(z)).project(camera);
+  return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H];
+}
 
 // ---- HUD ----------------------------------------------------------------------------------
 function heart(x, y, c) { R(ctx, x, y + 1, 2, 2, c); R(ctx, x + 3, y + 1, 2, 2, c); R(ctx, x - 1, y + 1, 7, 2, c); R(ctx, x, y + 3, 5, 1, c); R(ctx, x + 1, y + 4, 3, 1, c); R(ctx, x + 2, y + 5, 1, 1, c); R(ctx, x, y, 2, 1, c); R(ctx, x + 3, y, 2, 1, c); }
@@ -1163,42 +1337,44 @@ function drawHUD() {
 // ---- Scenes ---------------------------------------------------------------------------------
 const scenes = {
   figures: { // every figure side by side, named, for the outline check (?scene=figures)
-    update(dt) { state.t += dt; p.anim += dt; for (const e of state.enemies) e.anim += dt; },
+    update(dt) { state.t += dt; if (state.figs) state.figs.forEach(e => { e.anim += dt; }); },
     draw() {
-      drawSky(0); drawGround(0);
-      R(ctx, 0, 150, W, 120, '#232c30');
-      const row = [
-        ['HERO', 40], ['SHAMBLER', 105], ['RUNNER', 165], ['BLOATER', 228], ['CRAWLER', 292], ['GRAVEKEEPER', 390],
-      ];
       if (!state.figs) {
-        state.figs = ['shambler', 'runner', 'bloater', 'crawler', 'gravekeeper'].map((k, i) => ({ id: i, kind: k, x: 0, z: 0, y: 0, face: -1, st: 'walk', t: 0, anim: i, hp: 9, max: 9 }));
+        const xs = [145, 210, 275, 335, 415];
+        state.figs = ['shambler', 'runner', 'bloater', 'crawler', 'gravekeeper'].map((k, i) => ({ id: i, kind: k, x: xs[i], z: 222, y: 0, face: -1, st: 'walk', t: 0, anim: i, hp: 9, max: 9, flash: 0 }));
+        state.figProps = [{ kind: 'crate', x: 120, z: 258, hp: 2, flash: 0, shake: 0 }, { kind: 'stone', x: 190, z: 258, hp: 2, flash: 0, shake: 0 }];
+        state.figPicks = [{ kind: 'bread', x: 270, z: 258, t: 0 }, { kind: 'meat', x: 330, z: 258, t: 0 }, { kind: 'coin', x: 390, z: 258, t: 0 }];
+        p.x = 80; p.z = 222;
       }
-      shadow(row[0][1], 210, 8, 0); sprite(g => drawHero(g, p), row[0][1], 210, false);
-      state.figs.forEach((e, i) => { shadow(row[i + 1][1], 210, KINDS[e.kind].shadow, 0); sprite(g => DRAW[e.kind](g, e), row[i + 1][1], 210, true, { big: e.kind === 'gravekeeper' }); });
-      row.forEach(([n, x]) => textShadow(n, x, 228, 8, '#e8ecf4'));
-      [['CRATE', 70, 'crate'], ['GRAVESTONE', 150, 'stone']].forEach(([n, x, k]) => { sprite(g => drawProp(g, { kind: k, hp: 2 }), x, 254, false); textShadow(n, x, 263, 8, '#c0c8d8'); });
-      [['BREAD', 270, 'bread'], ['MEAT', 330, 'meat'], ['COINS', 390, 'coin']].forEach(([n, x, k]) => { sprite(g => drawPickup(g, { kind: k }), x, 254, false); textShadow(n, x, 263, 8, '#c0c8d8'); });
+      render3D({ cam: 0, hero: p, enemies: state.figs, props: state.figProps, pickups: state.figPicks });
+      const lab = (n, x, z, c) => { const [sx, sy] = project(x, 0, z); textShadow(n, sx, sy + 9, 8, c || '#e8ecf4'); };
+      lab('HERO', p.x, p.z);
+      state.figs.forEach(e => lab(KINDS[e.kind].name.replace('THE ', ''), e.x, e.z));
+      state.figProps.forEach(o => lab(o.kind === 'crate' ? 'CRATE' : 'GRAVESTONE', o.x, o.z, '#c0c8d8'));
+      state.figPicks.forEach(k => lab({ bread: 'BREAD', meat: 'MEAT', coin: 'COINS' }[k.kind], k.x, k.z, '#c0c8d8'));
     },
   },
   title: {
     update(dt) {
       state.t += dt; updateFog(dt, 0);
+      if (state.titleZ) state.titleZ.forEach(e => { e.anim += dt; });
       if (pressed('Enter') || pressed('Space') || pressed('KeyJ')) { reset(); scene = 'play'; }
     },
     draw() {
-      drawSky(0); drawHills(0); drawMidLayer(0); drawFence(0); drawLamp(300, 132); drawGround(0); drawFog(false);
-      sprite(g => drawHero(g, p), 120, 232, false);
-      const e = { kind: 'shambler', anim: state.t, st: 'walk', face: -1 };
-      sprite(g => drawShambler(g, e), 380, 236, true);
-      sprite(g => drawRunner(g, { kind: 'runner', anim: state.t * 0.5, st: 'walk' }), 420, 214, true);
-      drawFog(true);
-      ctx.globalAlpha = 0.65; R(ctx, 92, 56, 296, 126, '#07060f'); ctx.globalAlpha = 1;
+      if (!state.titleZ) state.titleZ = [
+        { kind: 'shambler', x: 330, z: 236, y: 0, face: -1, st: 'walk', t: 0, anim: 0, hp: 4, max: 4, flash: 0 },
+        { kind: 'runner', x: 372, z: 214, y: 0, face: -1, st: 'walk', t: 0, anim: 1, hp: 3, max: 3, flash: 0 },
+        { kind: 'bloater', x: 412, z: 246, y: 0, face: -1, st: 'walk', t: 0, anim: 2, hp: 6, max: 6, flash: 0 },
+      ];
+      p.x = 170; p.z = 250;
+      render3D({ cam: 0, hero: p, enemies: state.titleZ, fog: state.fog, camera: { y: 1.6, z: 9.5, ly: 2.4, lz: 0 } });
+      ctx.globalAlpha = 0.6; R(ctx, 92, 60, 296, 124, '#07060f'); ctx.globalAlpha = 1;
       textShadow(TITLE, 240, 34, 32, '#e8ecf4');
       text(TITLE, 240, 33, 32, '#a8d8ff');
-      textShadow('cut a path through the dead', 240, 52, 9, '#c8f060');
-      CONTROLS.forEach((c, i) => textShadow(c, 240, 72 + i * 15, 8, '#d6dde8'));
-      textShadow('Beat the Gravekeeper at the graveyard gate', 240, 155, 8, '#e8b868');
-      if (((state.t * 2) | 0) % 2 === 0) textShadow('Press Enter to start', 240, 172, 10, '#ffffff');
+      textShadow('cut a path through the dead', 240, 54, 9, '#c8f060');
+      (TOUCH ? TOUCH_CONTROLS : CONTROLS).forEach((c, i) => textShadow(c, 240, 74 + i * 15, 8, '#d6dde8'));
+      textShadow('Beat the Gravekeeper at the graveyard gate', 240, 157, 8, '#e8b868');
+      if (((state.t * 2) | 0) % 2 === 0) textShadow(TOUCH ? 'Tap to start' : 'Press Enter to start', 240, 174, 10, '#ffffff');
     },
   },
   play: {
@@ -1215,7 +1391,7 @@ const scenes = {
       updateWorldFx(dt);
       updateFog(dt, state.cam - camBefore);
     },
-    draw() { drawWorld(); drawHUD(); },
+    draw() { render3D(playView()); drawHUD(); },
   },
   pause: {
     update() { if (pressed('KeyP') || pressed('Escape')) scene = 'play'; },
@@ -1223,7 +1399,7 @@ const scenes = {
       scenes.play.draw();
       ctx.globalAlpha = 0.6; R(ctx, 0, 0, W, H, '#07060f'); ctx.globalAlpha = 1;
       textShadow('PAUSED', W / 2, H / 2 - 10, 20, '#ffffff');
-      textShadow('P to carry on', W / 2, H / 2 + 14, 9, '#d6dde8');
+      textShadow(TOUCH ? 'Tap to carry on' : 'P to carry on', W / 2, H / 2 + 14, 9, '#d6dde8');
     },
   },
   over: {
@@ -1234,7 +1410,7 @@ const scenes = {
       textShadow('GAME OVER', W / 2, 96, 24, '#e04a4a');
       textShadow(state.gained, W / 2, 122, 9, '#c8f060');
       textShadow(`Score ${state.score}`, W / 2, 144, 10, '#ffd84a');
-      textShadow('R or Enter to try again', W / 2, 170, 9, '#d6dde8');
+      textShadow(TOUCH ? 'Tap to try again' : 'R or Enter to try again', W / 2, 170, 9, '#d6dde8');
     },
   },
   results: {
@@ -1248,7 +1424,7 @@ const scenes = {
       textShadow(`Lives left bonus ${r.bonus}`, W / 2, 122, 10, '#d6dde8');
       textShadow(`Time bonus ${r.timeBonus}`, W / 2, 140, 10, '#d6dde8');
       textShadow(`Score ${state.score}`, W / 2, 166, 14, '#ffd84a');
-      textShadow('Enter to play again', W / 2, 196, 9, '#ffffff');
+      textShadow(TOUCH ? 'Tap to play again' : 'Enter to play again', W / 2, 196, 9, '#ffffff');
     },
   },
 };
@@ -1266,7 +1442,7 @@ function tick() {
   ALPHA = acc / STEP;
   drawFrame();
 }
-function drawFrame() { scenes[scene].draw(); if (muted && scene !== 'figures') textShadow('MUTED', 472, 22, 8, '#8a8ab8', 'right'); }
+function drawFrame() { ctx.clearRect(0, 0, W, H); scenes[scene].draw(); if (muted && scene !== 'figures') textShadow('MUTED', 472, 22, 8, '#8a8ab8', 'right'); }
 function frame() { tick(); requestAnimationFrame(frame); }
 function timer() { if (document.visibilityState === 'visible' && clock.now() - last > 0.1) tick(); }
 

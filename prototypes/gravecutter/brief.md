@@ -3,12 +3,14 @@
 ## In your words
 Can you make a game where you have to fight zombies and you have a sword make it 2d right now
 1-8. You pick just do it
+After play: Can you make it phone adapted pls with like buttons
+After play: Make it so that it is 3d
 
 **Pitch:** A lone swordsman cuts a path through a moonlit graveyard full of shambling zombies, combo by combo, to the giant gravekeeper zombie at its gate. *(inferred (strong))*
 
 **Genre:** beat-em-up (side-scrolling brawler) *(inferred (strong))*
 
-**Controls:** arrow keys or WASD to walk (up and down move along the depth strip), J or Z to slash (tap for a 3-hit combo), K or X to jump, L or C for a spin slash that clears all around you at a small health cost, Esc or P to pause. *(guessed)*
+**Controls:** arrow keys or WASD to walk (up and down move along the depth strip), J or Z to slash (tap for a 3-hit combo), K or X to jump, L or C for a spin slash that clears all around you at a small health cost, Esc or P to pause. *(guessed)* On a phone: a thumb stick on the left, SLASH, JUMP and SPIN buttons on the right, a pause button top right, and a tap to start.
 
 **Question:** is cutting through a zombie crowd with a 3-hit sword combo fun for one full stage? *(guessed)*
 
@@ -17,9 +19,9 @@ Can you make a game where you have to fight zombies and you have a sword make it
 **Intent:**
 
 ## Look and references
-- Look: moonlit gothic pixel art *(provisional)*. Mood: eerie but punchy, a hero cutting through the dead. Camera and scale: side view, 480x270 native, scaled by whole numbers, no smoothing. Shapes: the hero upright and angular with a long bright blade; zombies hunched, ragged and lopsided; tombstones, iron fences and dead trees as jagged silhouettes. Values: hero and zombies brightest against a dark, narrow-range background. Palette: hero in steel-white and crimson scarf (player), zombies in sickly green with glowing yellow-green eyes (threat), ground in cool slate and moss (ground), moonlight pale blue with a white sword trail (accent); shadows cool violet, lights warm only at lanterns. Detail: on faces, the blade and the zombies' eyes; kept out of the far background. Rules: one pixel density, a dark 1-pixel outline on every figure, flat two-tone shading. Signature: a big low moon and drifting ground fog that the sword trail cuts through. Every figure drawn, no emoji, no plain circles.
+- Look: moonlit gothic low-poly 3D, rendered chunky at 640x360 and scaled up without smoothing, with a pixel-art HUD on top. Mood: eerie but punchy, a hero cutting through the dead. Shapes: everyone built of boxes and low-poly balls, each with a dark outline hull; the hero upright with a long bright blade and a crimson scarf; zombies hunched, ragged and lopsided; tombstones, an iron fence, dead trees and chapels behind. Palette: hero in steel and crimson (player), zombies in sickly green with glowing yellow-green eyes (threat), ground in cool slate and moss (ground), moonlight pale blue with a white sword trail (accent); warm light only from the lanterns. Signature: a big low moon and drifting ground fog that the sword's swing pushes aside. Every figure modelled, no emoji.
 - References: none given; the genre's best side-scrolling brawlers (stop-and-go stages, a crowd that falls in a chain). *(guessed)*
-- View: 2D · Camera: side view following the hero, with a strip of depth to walk up and down; it stops at each fight until the group is beaten. *(provisional)*
+- View: 3D · Camera: a perspective camera from the side and a little above, following the hero, with a strip of depth to walk up and down; it stops at each fight until the group is beaten. *(provisional)*
 
 ## First minute
 The title shows the moon over the graveyard and the controls; Enter starts. The hero stands at the cemetery gate; a "Go" arrow points right. Two slow zombies shuffle out from behind tombstones: slashing teaches the combo, and the third cut knocks one into the other and both fall. The screen unlocks and the arrow says Go again. A crate breaks to show a loaf of bread that heals. At the second group, five zombies come from both sides, one of them a lunging runner: the hero is surrounded for the first time, and the spin slash clears the ring. That is the hook paying off.
@@ -45,6 +47,7 @@ The first real fight is the second group (about 40 seconds in): five zombies fro
 - [x] Breakable crates and gravestones with food that heals and points
 - [x] Health bar, 3 lives with respawn on the spot, score, and the enemy bar showing the hit zombie's name and health
 - [x] Title, pause, game over and restart, and results screens; sound effects through Web Audio with a mute
+- [x] Phone controls: on-screen thumb stick and SLASH, JUMP, SPIN and pause buttons, in landscape or portrait
 
 ## Keep
 -
